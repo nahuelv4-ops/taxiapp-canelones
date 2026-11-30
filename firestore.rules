@@ -33,10 +33,24 @@ service cloud.firestore {
     && point(t.start) && point(t.end) && t.meters is number && t.meters >= 0 && t.meters <= 2000000
     && t.rate in ['day','night'] && (t.cents == null || (t.cents is int && t.cents > 0 && t.cents <= 100000000));
   }
+  function guest() { return request.auth.token.firebase.sign_in_provider == 'anonymous'; }
+  match /settings/payments { allow get: if signed(); }
+  match /guestPhones/{phone} {
+   allow create: if signed() && guest() && phone.matches('[+][1-9][0-9]{7,14}')
+    && request.resource.data.keys().hasOnly(['ride'])
+    && request.resource.data.ride == 'guest_' + request.auth.uid
+    && !exists(/databases/$(database)/documents/rides/$(request.resource.data.ride))
+    && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.ride)).data.phone == phone;
+  }
   match /rides/{id} {
    allow read: if signed() && (resource.data.owner == request.auth.uid || driver());
    allow create: if signed() && request.resource.data.owner == request.auth.uid
-    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip'])
+    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip','phone','payOnline'])
+    && (!('payOnline' in request.resource.data) || (request.resource.data.payOnline == true && get(/databases/$(database)/documents/settings/payments).data.enabled == true && get(/databases/$(database)/documents/settings/payments).data.heartbeat > request.time.toMillis()-180000))
+    && (!guest() || (id == 'guest_' + request.auth.uid && request.resource.data.phone.matches('[+][1-9][0-9]{7,14}')
+      && !exists(/databases/$(database)/documents/guestPhones/$(request.resource.data.phone))
+      && getAfter(/databases/$(database)/documents/guestPhones/$(request.resource.data.phone)).data.ride == id))
+    && (!('phone' in request.resource.data) || request.resource.data.phone.matches('[+][1-9][0-9]{7,14}'))
     && (!('trip' in request.resource.data) || validTrip(request.resource.data.trip))
     && request.resource.data.created == request.time && request.resource.data.state == 'Pendiente'
     && shortText(request.resource.data.summary, 2200) && point(request.resource.data.pickup)

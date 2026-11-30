@@ -33,6 +33,16 @@ function button(parent, label, action) {
  };
  parent.append(b);
 }
+function referencePhone(raw) {
+ let digits=raw.trim().replace(/[ ()-]/g,'');
+ if (/^0[2-9][0-9]{7}$/.test(digits)) digits='+598'+digits.slice(1);
+ else if (/^[2-9][0-9]{7}$/.test(digits)) digits='+598'+digits;
+ else if (/^598[2-9][0-9]{7}$/.test(digits)) digits='+'+digits;
+ return /^[+][1-9][0-9]{7,14}$/.test(digits)?digits:null;
+}
+function checkoutLink(raw) {
+ try { const u=new URL(raw);return u.origin==='https://www.mercadopago.com.uy' && u.pathname.startsWith('/checkout/') ? u.href:null; } catch {return null;}
+}
 async function start() {
  const response = await fetch('./__/firebase/init.json',{cache:'no-store'});
  if (!response.ok) throw Error();
@@ -181,7 +191,11 @@ async function start() {
  }
  function showRides(snapshot) {
   const list = el('rides');
+  const opened=new Set([...list.querySelectorAll('details[open]')].map(d=>d.dataset.id));
   list.replaceChildren();
+  const archive=document.createElement('details'), archiveTitle=document.createElement('summary');
+  archive.dataset.id='archive';archive.open=opened.has('archive');archive.append(archiveTitle);
+  let archived=0;
   const sorted = snapshot.docs.slice().sort((a,b) => (b.data().created?.seconds || 0)-(a.data().created?.seconds || 0));
   if (!sorted.length) list.textContent = 'Todavía no hay reservas.';
   for (const item of sorted) {
@@ -190,10 +204,33 @@ async function start() {
    title.textContent = ride.state + (ride.created ? ' · '+ride.created.toDate().toLocaleString('es-UY',{timeZone:'America/Montevideo'}) : '');
    const legacy=ride.summary.split('\n').find(line=>/\$U\s*[\d.,]+\s+estimados/.test(line))?.match(/\$U\s*[\d.,]+/);
    const amount=ride.trip?.cents!=null?fareText(ride.trip.cents):legacy?.[0];
-   const priceLine=document.createElement('strong');
-   priceLine.textContent=amount?'Precio estimado: '+amount:'Precio pendiente de confirmar';
    body.textContent = amount?ride.summary.split('\n').filter(line=>!line.startsWith('Precio estimado:')&&!line.startsWith('Importe a confirmar')&&!line.includes('$U')).join('\n'):ride.summary;
-   card.append(title,priceLine,body);
+   const row=document.createElement('details'), heading=document.createElement('summary'), badge=document.createElement('span'), routeLabel=document.createElement('small');
+   row.dataset.id=item.id;row.open=opened.has(item.id);
+   const terminal=['Finalizado','Rechazado','Cancelado'].includes(ride.state);
+   badge.className='state '+({Pendiente:'pending',Aceptado:'accepted',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled'}[ride.state]||'moving');
+   badge.textContent=ride.state;
+   const addresses=['Recogida:','Destino:'].map(prefix=>ride.summary.split('\n').find(l=>l.startsWith(prefix))?.slice(prefix.length).trim());
+   routeLabel.textContent=addresses.filter(Boolean).join(' → ');
+   heading.append(badge,document.createTextNode(amount||'Precio pendiente'),routeLabel);
+   row.append(heading,card);card.append(title,body);
+   if(isDriver && ride.phone && referencePhone(ride.phone)){
+    const call=document.createElement('a');call.href='tel:'+ride.phone;call.textContent='Llamar al pasajero · '+ride.phone;card.append(call);
+   }
+   if(ride.payOnline){
+    const note=document.createElement('p'),pay=ride.checkout;
+    const ready=checkoutLink(pay?.url);
+    if(ride.paymentResult?.status==='approved')note.textContent='Pago acreditado: '+fareText(ride.paymentResult.cents);
+    else if(!terminal && ready && pay.cents===ride.trip?.cents && pay.expires>Date.now()){
+     if(!isDriver){
+      const a=document.createElement('a');a.href=ready;a.target='_blank';a.rel='noopener noreferrer';
+      a.textContent='Abrir Mercado Pago · '+fareText(pay.cents);card.append(a);
+     }
+     note.textContent='Mercado Pago · comprobá el cobro en la cuenta del comercio.';
+    }else if(!terminal && pay && pay.expires<=Date.now())note.textContent='El enlace de pago venció. Consultá con el conductor antes de volver a pagar.';
+    else note.textContent=terminal?'Forma de pago solicitada: Mercado Pago.':'Pago solicitado. Estamos preparando el enlace de Mercado Pago.';
+    card.append(note);
+   }
    button(card,'Ver recorrido en el mapa',()=>tripMap(item.ref,ride));
    if (steps[ride.state]) {
     const eta = document.createElement('p');
@@ -209,8 +246,9 @@ async function start() {
     button(card,'Compartir GPS y calcular llegada por OSRM',() => shareGPS(item.ref,ride.trip?.start||ride.pickup));
     button(card,'Detener GPS',async () => {stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
    }
-   list.append(card);
+   if(terminal){archived++;archive.append(row);}else list.append(row);
   }
+  if(archived){archiveTitle.textContent='Viajes cerrados ('+archived+')';list.append(archive);}
   if (sharing && !sorted.some(item => item.id === sharing && steps[item.data().state])) stopGPS();
  }
  function connect(user) {
@@ -227,6 +265,13 @@ async function start() {
     say('Este dispositivo quedó registrado para recibir avisos.');
    } catch {say('No se pudo registrar el dispositivo para avisos en segundo plano.');}
   };
+  let hasHistory=false, historyReady=false;
+  if(!isDriver)listeners.push(onSnapshot(doc(db,'settings','payments'),snap=>{
+   const config=snap.data();
+   const available=config?.enabled===true && Date.now()-config.heartbeat<180000;
+   el('mpOption').hidden=!available;
+   if(!available && el('payment').value==='Mercado Pago'){el('payment').value='Efectivo';hideReview();}
+  },()=>{el('mpOption').hidden=true;}));
   const rides = collection(db,'rides');
   let previous = null;
   const failure = () => {disconnect();say('Central desconectada. Revisá el acceso o usá WhatsApp.');};
@@ -245,6 +290,8 @@ async function start() {
      if (!isDriver && old && old !== state) alertChange('Tu reserva: '+state+'.');
     }
    }
+   hasHistory=!snap.empty;historyReady=true;
+   if(!isDriver && auth.currentUser?.isAnonymous && hasHistory) say('Ya usaste tu viaje de invitado. Creá tu cuenta para reservar otro.');
    previous = new Map(snap.docs.map(item => [item.id,item.data().state]));
    showRides(snap);
   },failure));
@@ -263,6 +310,11 @@ async function start() {
    el('reserve').onclick = async () => {
     const summary = el('message').textContent;
     if (pending || el('review').hidden || !summary) return;
+    const guest=auth.currentUser?.isAnonymous;
+    if(!historyReady)return say('Esperá a que carguen tus reservas.');
+    if(guest && hasHistory){say('Ya usaste tu viaje de invitado. Creá tu cuenta para reservar otro.');el('passMail').focus();return;}
+    const phone=guest?referencePhone(el('guestPhone').value):null;
+    if(guest && !phone){el('guestPhone').setCustomValidity('Ingresá un teléfono uruguayo o un número con código de país.');el('guestPhone').reportValidity();return;}
     if (submitted === summary) return say('Esta solicitud ya se envió. Revisá Mis reservas.');
     pending = true; el('reserve').disabled = true;
     say('Enviando la reserva…');
@@ -271,11 +323,17 @@ async function start() {
      const meters=estimatedMeters(),rate=tariff();
      const cents=airportPickup(el('origin').value,points.origin)?null:tripFare(meters,rate);
      const trip={start:pickup,end:points.dest?new GeoPoint(...points.dest):null,meters:meters||0,rate:rate||'day',cents};
-     await setDoc(doc(rides),{trip,owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null});
+     const record={trip,owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null};
+     if(el('payment').value==='Mercado Pago')record.payOnline=true;
+     if(guest){
+      const ref=doc(rides,'guest_'+user.uid),batch=dbSDK.writeBatch(db);
+      batch.set(ref,{...record,phone});batch.set(doc(db,'guestPhones',phone),{ride:ref.id});
+      await batch.commit();
+     }else await setDoc(doc(rides),record);
      submitted = summary; el('review').hidden = true;
-     say('Reserva recibida. Esperando respuesta del conductor.');
+     say(record.payOnline?'Reserva recibida. Abrí el detalle en Mis reservas para continuar con Mercado Pago.':'Reserva recibida. Esperando respuesta del conductor.');
      el('feedback').scrollIntoView({block:'center'});
-    } catch {say('Falló el envío a la central. Podés usar WhatsApp.');}
+    } catch(error){say(guest && error.code==='permission-denied'?'No se pudo reservar como invitado. Si ya usaste este teléfono, ingresá o creá una cuenta.':'Falló el envío a la central. Revisá la conexión.');}
     finally {pending = false;el('reserve').disabled = false;}
    };
    el('order').addEventListener('input',() => {submitted = null;});
@@ -317,6 +375,10 @@ async function start() {
  } else {
   function renderAccount(user) {
    el('account').hidden = !user;
+   el('guestContact').hidden=!user?.isAnonymous;
+   el('guestPhone').required=Boolean(user?.isAnonymous);
+   el('guestPhone').oninput=()=>el('guestPhone').setCustomValidity('');
+   if(!user?.isAnonymous)el('guestPhone').setCustomValidity('');
    if (!user) return;
    el('passAuth').hidden = !user.isAnonymous;
    el('passExit').hidden = user.isAnonymous;

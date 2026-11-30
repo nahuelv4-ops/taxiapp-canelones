@@ -1,1 +1,1 @@
-{"private":true,"type":"module","scripts":{"start":"node central.js"},"dependencies":{"firebase-admin":"13.6.0"}}
+{"private":true,"type":"module","scripts":{"start":"node central.js","pagos":"node pagos.js"},"dependencies":{"firebase-admin":"13.6.0"}}

@@ -17,3 +17,9 @@ La carpeta avisos contiene el emisor privado de FCM. Debe ejecutarse una sola in
 ## Prueba previa a la publicación
 
 Instalar la vista previa del pasajero en un Android y conductor.html en el otro desde el menú de Chrome. Usar datos ficticios. Comprobar una reserva con dos puntos, el importe, la llegada de un aviso con la pantalla bloqueada, el rechazo y una segunda solicitud aceptada. Compartir GPS desde el conductor, verificar la ubicación y el ETA desde el pasajero, finalizar y confirmar el retorno a libre. Probar pérdida de conexión y respaldo por WhatsApp. Confirmar ambas instalaciones y la privacidad desde una tercera sesión antes de publicar la versión definitiva.
+
+## Mercado Pago Uruguay
+
+El proceso privado de cobros se ejecuta con Node 20 o posterior en la PC del comercio. Desde avisos, instalar con npm ci y ejecutar npm run pagos con credenciales de aplicación Firebase, MP_ACCESS_TOKEN y MP_COLLECTOR_ID del comercio. Guardar las credenciales exclusivamente en el entorno privado. La opción de reserva se habilita cuando el proceso comprueba la cuenta MLU y comunica disponibilidad.
+
+El importe es la estimación que acepta el pasajero al reservar. La página de Mercado Pago procesa el pago en pesos uruguayos. La central confirma la acreditación consultando el pago aprobado, su referencia, el receptor, el importe y la moneda. Los pagos de viajes cancelados o con cambios de importe requieren revisión del conductor; los reintegros se gestionan en Mercado Pago.

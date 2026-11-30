@@ -1,4 +1,4 @@
 #!/bin/sh
 set -eu
 mkdir -p public
-cp index.html pasajeros.html conductor.html *.webmanifest icon*.png icon.svg sw.js live.js trip.js public/
+cp index.html pasajeros.html conductor.html *.webmanifest icon*.png icon.svg sw.js live.js trip.js rides.css public/
