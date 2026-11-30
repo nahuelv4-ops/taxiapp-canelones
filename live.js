@@ -33,15 +33,6 @@ function button(parent, label, action) {
  };
  parent.append(b);
 }
-function mapLink(card, label, point) {
- if (!point) return;
- const link = document.createElement('a');
- link.textContent = label;
- link.href = 'https://www.google.com/maps/search/?api=1&query=' + point.latitude + ',' + point.longitude;
- link.target = '_blank';
- link.rel = 'noopener noreferrer';
- card.append(link, document.createElement('br'));
-}
 async function start() {
  const response = await fetch('./__/firebase/init.json',{cache:'no-store'});
  if (!response.ok) throw Error();
@@ -111,7 +102,7 @@ async function start() {
   const start=endpoint('Recogida:',value.start||ride.pickup),end=endpoint('Destino:',value.end);
   const dialog=document.createElement('dialog');
   dialog.style.cssText='width:min(92vw,580px);max-height:88vh;overflow:auto;background:#202629;color:white;border:1px solid #526166;border-radius:12px;padding:16px;';
-  dialog.innerHTML='<button type="button" data-close>Cerrar mapa</button><h2>Recorrido del viaje</h2><p data-label></p><div data-map style="height:36vh;min-height:200px"></div><p data-status role="status"></p><a data-directions target="_blank" rel="noopener noreferrer">Abrir indicaciones en Google Maps</a><div data-edit><p>Para corregir las ubicaciones, elegí un punto y tocá su posición en el mapa.</p><select aria-label="Punto para marcar"><option value="">Elegir punto</option><option value="start">Recogida</option><option value="end">Destino</option></select><label>Distancia por calles (km)<input data-km inputmode="decimal"></label><label>Tarifa del viaje<select data-rate><option value="">Elegir franja</option><option value="day">Diurna</option><option value="night">Nocturna o con recargo</option></select></label><p data-price></p><button data-save>Guardar recorrido y estimación</button></div>';
+  dialog.innerHTML='<button type="button" data-close>Volver a la reserva</button><h2>Recorrido del viaje</h2><p data-label></p><div data-map style="height:36vh;min-height:200px"></div><p data-status role="status"></p><div data-edit><p>Para corregir las ubicaciones, elegí un punto y tocá su posición en el mapa.</p><select aria-label="Punto para marcar"><option value="">Elegir punto</option><option value="start">Recogida</option><option value="end">Destino</option></select><label>Distancia por calles (km)<input data-km inputmode="decimal"></label><label>Tarifa del viaje<select data-rate><option value="">Elegir franja</option><option value="day">Diurna</option><option value="night">Nocturna o con recargo</option></select></label><p data-price></p><button data-save>Guardar recorrido y estimación</button></div>';
   const get=s=>dialog.querySelector(s),km=get('[data-km]'),rate=get('[data-rate]'),save=get('[data-save]');
   get('[data-edit]').hidden=!isDriver;
   rate.value=value.rate||'';
@@ -128,7 +119,15 @@ async function start() {
   km.oninput=rate.onchange=preview;
   preview();
   get('[data-close]').onclick=()=>dialog.close();
-  dialog.onclose=()=>{revision++;controller?.abort();view?.remove();dialog.remove();};
+  const marker=Date.now();
+  history.pushState({...history.state,taxiTripMap:marker},'');
+  const back=()=>{if(dialog.open)dialog.close();};
+  window.addEventListener('popstate',back);
+  dialog.onclose=()=>{
+   window.removeEventListener('popstate',back);
+   if(history.state?.taxiTripMap===marker)history.back();
+   revision++;controller?.abort();view?.remove();dialog.remove();
+  };
   if(window.L){
    view=L.map(get('[data-map]')).setView([-34.5252,-56.2806],14);
    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(view);
@@ -143,13 +142,14 @@ async function start() {
   }
   async function draw(){
    const version=++revision;controller?.abort();layer?.clearLayers();
-   const link=get('[data-directions]'),dest=end.point?.join(',')||end.name,origin=start.point?.join(',')||start.name;
-   link.hidden=!(origin&&dest);
-   link.href='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:start.point?origin:origin+', Canelones, Uruguay',destination:end.point?dest:dest+', Canelones, Uruguay',travelmode:'driving'});
    const pts=[start.point,end.point].filter(Boolean);
    if(view){
     if(start.point)L.marker(start.point).bindTooltip('Recogida').addTo(layer);
     if(end.point)L.marker(end.point).bindTooltip('Destino').addTo(layer);
+    if(ride.driverGPS && steps[ride.state]){
+     const taxi=[ride.driverGPS.latitude,ride.driverGPS.longitude];
+     L.circleMarker(taxi,{radius:8,color:'#674100',fillColor:'#ffd34c',fillOpacity:1}).bindTooltip('Última ubicación del taxi').addTo(layer);
+    }
     if(pts.length)view.fitBounds(L.latLngBounds(pts).pad(0.15),{maxZoom:16});
    }
    const status=get('[data-status]');
@@ -165,9 +165,9 @@ async function start() {
     if(!r?.geometry||!Number.isFinite(r.distance)||r.distance<=0)throw Error();
     if(view){const line=L.geoJSON(r.geometry,{style:{color:'#1766a8',weight:6}}).addTo(layer);view.fitBounds(line.getBounds(),{padding:[15,15]});}
     const kmText=(r.distance/1000).toLocaleString('es-UY',{maximumFractionDigits:2});
-    status.textContent=kmText+' km por calles.'+(view?'':' Abrí las indicaciones para ver el mapa.');
+    status.textContent=kmText+' km por calles.'+(view?'':' El mapa no cargó. Revisá la conexión y volvé a abrirlo.');
     if(!km.value){km.value=(r.distance/1000).toString();preview();}
-   }catch{if(version===revision)status.textContent='Ruta por calles no disponible. Podés abrir las indicaciones en Google Maps.';}
+   }catch{if(version===revision)status.textContent='Ruta por calles no disponible. Se conservan los puntos marcados.';}
    finally{clearTimeout(timer);}
   }
   save.onclick=async()=>{
@@ -195,9 +195,7 @@ async function start() {
    body.textContent = amount?ride.summary.split('\n').filter(line=>!line.startsWith('Precio estimado:')&&!line.startsWith('Importe a confirmar')&&!line.includes('$U')).join('\n'):ride.summary;
    card.append(title,priceLine,body);
    button(card,'Ver recorrido en el mapa',()=>tripMap(item.ref,ride));
-   mapLink(card,'Ver recogida en el mapa',ride.trip?.start||ride.pickup);
    if (steps[ride.state]) {
-    mapLink(card,'Ver última ubicación del taxi',ride.driverGPS);
     const eta = document.createElement('p');
     eta.textContent = ride.eta == null ? 'Llegada por confirmar' : 'Llegada estimada: '+ride.eta+' min desde la última actualización.';
     card.append(eta);
