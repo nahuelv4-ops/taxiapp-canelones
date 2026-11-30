@@ -412,7 +412,7 @@ async function start() {
   }
  }
  if (isDriver) {
-  await authSDK.setPersistence(auth,authSDK.browserSessionPersistence);
+  await authSDK.setPersistence(auth,authSDK.browserLocalPersistence);
   el('login').onsubmit = async event => {
    event.preventDefault();
    try {await authSDK.signInWithEmailAndPassword(auth,el('email').value.trim(),el('password').value);}
