@@ -131,18 +131,18 @@ async function start() {
    tx.update(ref, {state:next, ...(!steps[next] ? {driverGPS:null,eta:null} : {})});
    return {...ride,state:next};
   });
-  if(next==='Aceptado'&&isDriver){finishedAt=null;pausedNav=null;store('active',{id:ref.id,stage:1});startNavigation(ref,result,voiceEnabled);}
+  if(next==='Aceptado'&&isDriver){finishedAt=null;pausedNav=null;if(navId!==ref.id)store('active',{id:ref.id,state:result.state,stage:1});startNavigation(ref,result,voiceEnabled);}
   if(next==='Finalizado'&&isDriver){finishedAt=navigation?.location()||point(result.driverGPS)||point(result.trip?.end);store('active',null);closeNavigation();stopGPS();if(lastRides)showRides(lastRides);}
   if(next==='Cancelado'){store('active',null);if(navId===ref.id){closeNavigation();stopGPS();}}
   return result;
  }
  function acceptRide(ref,ride){const when=scheduledAt(ride);if(when!==null&&when>Date.now()+15*60000&&!window.confirm('Esta reserva es para más tarde. Aceptarla ahora ocupa el taxi. ¿Continuar?'))return;const voice=initialVoice();return transition(ref,'Aceptado',null,voice);}
  function startNavigation(ref,ride,voiceEnabled=false){
-  if(navId===ref.id&&navigation)return;
+  if(navId===ref.id&&navigation){if(voiceEnabled)navigation.enableVoice();return;}
   closeNavigation();stopGPS();
   try{
    const saved=load('active');pausedNav=null;
-   navigation=createNavigator({ride,voiceEnabled,restoredStage:saved?.id===ref.id?saved.stage:1,onStage:stage=>store('active',{id:ref.id,stage}),onContact:(kind,eta)=>contact(ride,kind,eta),onPosition:async(p,eta)=>{if(navId===ref.id)await updateDoc(ref,{driverGPS:new GeoPoint(...p),eta});},
+   navigation=createNavigator({ride,voiceEnabled,restoredStage:saved?.id===ref.id?saved.stage:1,onStage:stage=>store('active',{id:ref.id,state:ride.state,stage}),onContact:(kind,eta)=>contact(ride,kind,eta),onPosition:async(p,eta)=>{if(navId===ref.id)await updateDoc(ref,{driverGPS:new GeoPoint(...p),eta});},
     onBoard:async()=>{
      // Preservar las transiciones permitidas por las reglas actuales.
      for(const [from,to] of [['Aceptado','En camino'],['En camino','En puerta'],['En puerta','En curso']]){
@@ -153,7 +153,7 @@ async function start() {
      if((await getDocFromServer(ref)).data()?.state!=='En curso')throw Error('Estado inesperado');
     },
     onStop:()=>{pausedNav=ref.id;closeNavigation();void updateDoc(ref,{driverGPS:null,eta:null}).catch(()=>say('No se pudo actualizar el estado del GPS.'));}});
-   navId=ref.id;store('active',{id:ref.id,stage:navigation.stage()});
+   navId=ref.id;store('active',{id:ref.id,state:ride.state,stage:navigation.stage()});
   }catch(error){say('No se pudo abrir GPS: '+error.message);}
  }
  function shareGPS(ref, pickup) {
@@ -298,7 +298,7 @@ async function start() {
    return createdAt(x)-createdAt(y);
   });
   if(openTripMap){const current=snapshot.docs.find(d=>d.id===openTripMap.id);if(current)openTripMap.update(current.data());}
-  if(navigation){const current=snapshot.docs.find(d=>d.id===navId)?.data();if(!current||!steps[current.state])closeNavigation();else navigation.update(current);}
+  if(navigation){const current=snapshot.docs.find(d=>d.id===navId)?.data();if(!current||!steps[current.state])closeNavigation();else {navigation.update(current);store('active',{id:navId,state:current.state,stage:navigation.stage()});}}
   if(isDriver&&serverService&&!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites){const active=snapshot.docs.find(d=>d.id===serviceTrip&&steps[d.data().state]);if(active&&!navigation&&!sharing&&pausedNav!==active.id)startNavigation(active.ref,active.data());else if(!serviceTrip)store('active',null);}
   if(isDriver&&finishedAt&&taxiMode==='Libre'){
    const candidate=nextBookings(snapshot.docs,finishedAt,Date.now(),scheduledAt)[0];
@@ -375,7 +375,7 @@ async function start() {
     if(ride.phone)button(card,'WhatsApp pasajero',()=>contact(ride,ride.state==='En puerta'?'arrived':'way',ride.eta));
     button(card,'Cancelar viaje',() => transition(item.ref,'Cancelado'));
     button(card,'Abrir GPS integrado',()=>startNavigation(item.ref,ride));
-    button(card,'Compartir GPS básico',()=>{closeNavigation();shareGPS(item.ref,ride.trip?.start||ride.pickup);});
+    button(card,'Compartir GPS básico',()=>{pausedNav=item.id;closeNavigation();shareGPS(item.ref,ride.trip?.start||ride.pickup);});
     button(card,'Detener GPS',async () => {pausedNav=item.id;closeNavigation();stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
    }
    if(terminal){archived++;archive.append(row);}else list.append(row);
