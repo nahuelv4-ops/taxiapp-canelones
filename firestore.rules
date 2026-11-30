@@ -3,7 +3,7 @@ service cloud.firestore {
  match /databases/{database}/documents {
   function signed() { return request.auth != null; }
   function driver() {
-   return signed() && get(/databases/$(database)/documents/private/operator).data.uid == request.auth.uid;
+   return signed() && request.auth.token.email_verified == true && get(/databases/$(database)/documents/private/operator).data.uid == request.auth.uid;
   }
   function point(p) {
    return p == null || (p is latlng);
