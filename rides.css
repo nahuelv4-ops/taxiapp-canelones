@@ -9,3 +9,15 @@
 #rides summary small{display:block;margin-left:1rem;color:#d6dfe2}
 #rides article{padding:.5rem;margin:0;border:0;background:transparent}
 #rides a{display:inline-block;margin:.25rem .4rem .25rem 0}
+
+/* Estados accesibles: texto visible y contraste alto */
+#rides .arrived,[data-taxi-state="arrived"]{background:#e9d5ff;color:#581c87}
+#rides .running,[data-taxi-state="running"]{background:#fed7aa;color:#7c2d12}
+#rides .closed,[data-taxi-state="closed"]{background:#bbf7d0;color:#14532d}
+[data-taxi-state="accepted"]{background:#bbf7d0;color:#14532d}
+[data-taxi-state="cancelled"]{background:#fecaca;color:#7f1d1d}
+[data-taxi-state="offline"]{background:#e2e8f0;color:#334155}
+[data-taxi-state="pending"]{background:#fef3c7;color:#78350f}
+[data-taxi-state="moving"]{background:#bfdbfe;color:#1e3a8a}
+#liveStatus[data-taxi-state],#feedback[data-taxi-state]:not([data-taxi-state="neutral"]){padding:.65rem;border-radius:8px;font-weight:700}
+#availability[data-taxi-state]{font-weight:700}
