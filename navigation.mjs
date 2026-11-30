@@ -103,8 +103,8 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
    const p=projection(latest,r.coords);off=p.distance>50?off+1:0;
    if(off>=2&&Date.now()-lastFetch>=RECALC_MS&&!busy)void refresh(true);
    else if(p.distance<=50){progress=Math.max(progress,p.along);
-    const next=r.turns.findIndex(t=>t.at>=progress-15&&!announced.has(t.at));
-    if(next>=0){const t=r.turns[next],remain=Math.max(0,t.at-progress);q('[data-instruction]').textContent='En '+Math.round(remain)+' m: '+t.text;if(remain<=100){announced.add(t.at);speak('En '+Math.round(remain)+' metros, '+t.text);}}
+    const next=r.turns.findIndex(t=>t.at>=progress-15);
+    if(next>=0){const t=r.turns[next],remain=Math.max(0,t.at-progress);q('[data-instruction]').textContent='En '+Math.round(remain)+' m: '+t.text;if(remain<=100&&!announced.has(t.at)){announced.add(t.at);speak('En '+Math.round(remain)+' metros, '+t.text);}}
    }
   }
   if(!writing&&Date.now()-lastWrite>=30000){writing=true;lastWrite=Date.now();const eta=stage===1&&r1?Math.ceil(r1.duration*Math.max(0,1-progress/Math.max(1,projection(latest,r1.coords).total))/60):stage===2?0:null;Promise.resolve(onPosition(latest,confirmed?null:eta)).catch(()=>{if(!closed)q('[data-instruction]').textContent='No se pudo compartir ubicación; el GPS local continúa.';}).finally(()=>writing=false);}
@@ -116,5 +116,5 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
  q('[data-stop]').onclick=()=>{close();onStop?.();};
  function close(){if(closed)return;closed=true;revision++;controller?.abort();if(watch!==null)navigator.geolocation.clearWatch(watch);if(voice)window.speechSynthesis?.cancel();clearInterval(nightTimer);document.removeEventListener('visibilitychange',visibility);if(lock)void lock.release().catch(()=>{});map.remove();panel.remove();}
  render();watch=navigator.geolocation.watchPosition(position,()=>{if(!closed)q('[data-instruction]').textContent='GPS no disponible. Revisá permisos y ubicación.';},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
- return {close,update(current){if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest,fix:()=>latest?{point:latest,at:lastFixAt,accuracy}:null,stage:()=>stage};
+ return {close,enableVoice(){if(window.speechSynthesis){voice=true;q('[data-voice]').textContent='Silenciar voz';}},update(current){if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest,fix:()=>latest?{point:latest,at:lastFixAt,accuracy}:null,stage:()=>stage};
 }
