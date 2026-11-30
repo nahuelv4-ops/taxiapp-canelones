@@ -1,3 +1,4 @@
+import {createNavigator,nextBookings,point} from './navigation.mjs';
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
 const stateClass = state => ({Pendiente:'pending',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
@@ -94,6 +95,9 @@ async function start() {
  const service = doc(db,'service','taxi');
  let listeners = [], generation = 0;
  let taxiMode='Fuera de servicio', lastRides=null, queueOrder='time', queueOrigin=null, openTripMap=null;
+ let navigation=null,navId=null,finishedAt=null;
+ const closeNavigation=()=>{navigation?.close();navigation=null;navId=null;};
+ window.addEventListener('pagehide',closeNavigation);
  const scheduledAt=ride=>{const m=ride.summary?.match(/^Reserva para (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \(Uruguay\)/);return m?Date.parse(m[1]+'T'+m[2]+'-03:00'):null;};
  const createdAt=ride=>ride.created?.toMillis?.()||0;
  const distance=(a,b)=>{if(!a||!b)return Infinity;const rad=Math.PI/180,dLat=(b.latitude-a.latitude)*rad,dLon=(b.longitude-a.longitude)*rad;const h=Math.sin(dLat/2)**2+Math.cos(a.latitude*rad)*Math.cos(b.latitude*rad)*Math.sin(dLon/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.min(1,h)));};
@@ -101,14 +105,14 @@ async function start() {
   generation++;
   listeners.forEach(off => off());
   listeners = [];
-  stopGPS();
+  stopGPS();closeNavigation();finishedAt=null;
   openTripMap?.close();lastRides=null;queueOrigin=null;taxiMode='Fuera de servicio';
   el('rides').replaceChildren();
   if (isDriver) el('panel').hidden = true;
   else el('reserve').disabled = true;
  }
  async function transition(ref, next) {
-  await runTransaction(db, async tx => {
+  const result=await runTransaction(db, async tx => {
    const ride = (await tx.get(ref)).data();
    const taxi = (await tx.get(service)).data();
    if (next === 'Aceptado') {
@@ -119,7 +123,30 @@ async function start() {
     tx.set(service,{mode:'Libre',trip:null});
    }
    tx.update(ref, {state:next, ...(!steps[next] ? {driverGPS:null,eta:null} : {})});
+   return {...ride,state:next};
   });
+  if(next==='Aceptado'&&isDriver){finishedAt=null;startNavigation(ref,result);}
+  if(next==='Finalizado'&&isDriver){finishedAt=point(result.trip?.end)||navigation?.location()||point(result.driverGPS);closeNavigation();stopGPS();if(lastRides)showRides(lastRides);}
+  if(next==='Cancelado'&&navId===ref.id){closeNavigation();stopGPS();}
+  return result;
+ }
+ function startNavigation(ref,ride){
+  if(navId===ref.id&&navigation)return;
+  closeNavigation();stopGPS();
+  try{
+   navigation=createNavigator({ride,onPosition:async(p,eta)=>{if(navId===ref.id)await updateDoc(ref,{driverGPS:new GeoPoint(...p),eta});},
+    onBoard:async()=>{
+     // Preservar las transiciones permitidas por las reglas actuales.
+     for(const [from,to] of [['Aceptado','En camino'],['En camino','En puerta'],['En puerta','En curso']]){
+      const current=(await getDocFromServer(ref)).data();
+      if(current?.state==='En curso')return;
+      if(current?.state===from)await transition(ref,to);
+     }
+     if((await getDocFromServer(ref)).data()?.state!=='En curso')throw Error('Estado inesperado');
+    },
+    onStop:()=>{closeNavigation();void updateDoc(ref,{driverGPS:null,eta:null}).catch(()=>say('No se pudo actualizar el estado del GPS.'));}});
+   navId=ref.id;
+  }catch(error){say('No se pudo abrir GPS: '+error.message);}
  }
  function shareGPS(ref, pickup) {
   stopGPS();
@@ -263,6 +290,18 @@ async function start() {
    return createdAt(x)-createdAt(y);
   });
   if(openTripMap){const current=snapshot.docs.find(d=>d.id===openTripMap.id);if(current)openTripMap.update(current.data());}
+  if(navigation){const current=snapshot.docs.find(d=>d.id===navId)?.data();if(!current||!steps[current.state])closeNavigation();else navigation.update(current);}
+  if(isDriver&&finishedAt&&taxiMode==='Libre'){
+   const candidate=nextBookings(snapshot.docs,finishedAt,Date.now(),scheduledAt)[0];
+   if(candidate){const card=document.createElement('aside');card.className='next-booking';const title=document.createElement('strong'),detail=document.createElement('p');
+    title.textContent='Próximo pasajero recomendado';
+    const pickup=candidate.ride.summary.split('\n').find(l=>l.startsWith('Recogida:'))||'Recogida por confirmar';
+    detail.textContent=pickup+' · '+new Date(candidate.when).toLocaleString('es-UY',{timeZone:'America/Montevideo'})+' · '+(candidate.meters/1000).toFixed(1)+' km en línea recta. Horario solicitado, no confirmado.';
+    card.append(title,detail);
+    button(card,'Aceptar e iniciar GPS',()=>{if(candidate.when>Date.now()+15*60000&&!window.confirm('El horario solicitado es futuro. Aceptar ahora ocupará el taxi. ¿Continuar?'))return;return transition(candidate.doc.ref,'Aceptado');});
+    list.append(card);
+   }
+  }
   if (!sorted.length) list.textContent = 'Todavía no hay reservas.';
   for (const item of sorted) {
    const ride = item.data(), card = document.createElement('article');
@@ -325,8 +364,9 @@ async function start() {
    if (isDriver && steps[ride.state]) {
     button(card,steps[ride.state],() => transition(item.ref,steps[ride.state]));
     button(card,'Cancelar viaje',() => transition(item.ref,'Cancelado'));
-    button(card,'Compartir GPS y calcular llegada por OSRM',() => shareGPS(item.ref,ride.trip?.start||ride.pickup));
-    button(card,'Detener GPS',async () => {stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
+    button(card,'Abrir GPS integrado',()=>startNavigation(item.ref,ride));
+    button(card,'Compartir GPS básico',()=>{closeNavigation();shareGPS(item.ref,ride.trip?.start||ride.pickup);});
+    button(card,'Detener GPS',async () => {closeNavigation();stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
    }
    if(terminal){archived++;archive.append(row);}else list.append(row);
   }
