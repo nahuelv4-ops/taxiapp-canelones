@@ -5,6 +5,19 @@ export function suggestedFare(km,date=new Date(),nightOverride){
  const night=nightOverride??(date.getHours()>=22||date.getHours()<6||date.getDay()===0);
  return Number.isFinite(km)&&km>=0?Math.round((8111+1167*Math.ceil(Math.max(0,km*1000-700)/140))*(night?1.2:1)):null;
 }
+// Perfil experimental del reloj indicado por el conductor. Solo comparación privada.
+export function meterNight(date=new Date()){
+ const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Montevideo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date);
+ const minutes=Number(parts.find(p=>p.type==='hour').value)*60+Number(parts.find(p=>p.type==='minute').value);
+ return minutes>=1170||minutes<390;
+}
+export function calcularTarifaCanelones(distanciaKm,esNocturno=meterNight()){
+ if(!Number.isFinite(distanciaKm)||distanciaKm<0)return null;
+ // Redondear ruido binario, no la distancia física; 785 m debe ser exactamente una ficha.
+ const metros=Number((distanciaKm*1000).toFixed(6));
+ const fichas=Math.ceil(Math.max(0,metros-700)/85);
+ return (esNocturno?97:81)+fichas*(esNocturno?15:12);
+}
 export const cents=n=>Number.isFinite(n)&&n>=0&&n<=1000000?Math.round(n*100):null;
 export function csv(rows){
  const quote=v=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
@@ -20,7 +33,7 @@ export function locationMessage(fix,now=Date.now()){
 }
 export function closeForm(ride,commit){
  const dialog=document.createElement('dialog');dialog.className='settle-form';
- dialog.innerHTML='<form><h2>Cerrar viaje</h2><p>Registrá el taxímetro real. El cálculo es orientativo y no genera un cobro electrónico.</p><label>Km del viaje (sin recogida)<input name="km" type="number" min="0" max="2000" step="0.001" required></label><label><input name="night" type="checkbox"> Nocturno, domingo o feriado (según corresponda)</label><button type="button" data-estimate>Recalcular sugerencia por fichas</button><label>Importe base ($U)<input name="base" type="number" min="0" max="1000000" step="0.01" required></label><div data-extras></div><label>Convenio<select name="convention"><option value="">Ninguno</option><option>COMECA</option><option>SEMIC</option><option>Otro</option></select></label><fieldset><legend>Medio de pago real</legend><div data-methods></div></fieldset><p data-total></p><label>Importe efectivamente recibido ($U)<input name="collected" type="number" min="0" max="1000000" step="0.01" required></label><p data-error role="alert"></p><button type="submit">Confirmar cierre</button><button type="button" data-cancel>Volver sin cerrar</button></form>';
+ dialog.innerHTML='<form><h2>Cerrar viaje</h2><p>Registrá el taxímetro real. El cálculo es orientativo y no genera un cobro electrónico.</p><label>Km del viaje (sin recogida)<input name="km" type="number" min="0" max="2000" step="0.001" required></label><label><input name="night" type="checkbox"> Nocturno, domingo o feriado (según corresponda)</label><button type="button" data-estimate>Recalcular sugerencia por fichas</button><details data-calibration><summary>Comparar con mi reloj (prueba privada)</summary><p>Perfil de 85 m por ficha informado por el conductor, todavía sin calibración verificada. No se usa para cotizar, cobrar ni rellenar el importe final.</p><label>Franja del reloj<select name="meterMode"><option value="auto">Automática (19:30–06:30)</option><option value="day">Día</option><option value="night">Noche</option></select></label><p data-meter></p><p>Compará con el ticket del taxímetro y registrá únicamente el importe real autorizado.</p></details><label>Importe base ($U)<input name="base" type="number" min="0" max="1000000" step="0.01" required></label><div data-extras></div><label>Convenio<select name="convention"><option value="">Ninguno</option><option>COMECA</option><option>SEMIC</option><option>Otro</option></select></label><fieldset><legend>Medio de pago real</legend><div data-methods></div></fieldset><p data-total></p><label>Importe efectivamente recibido ($U)<input name="collected" type="number" min="0" max="1000000" step="0.01" required></label><p data-error role="alert"></p><button type="submit">Confirmar cierre</button><button type="button" data-cancel>Volver sin cerrar</button></form>';
  document.body.append(dialog);const form=dialog.querySelector('form'),e=form.elements;
  for(const k of extraKeys){const l=document.createElement('label');l.textContent=k==='convenio'?'Otro adicional autorizado / convenio ($U)':k+' ($U)';const input=document.createElement('input');input.name=k;input.type='number';input.min='0';input.max='1000000';input.step='0.01';input.value='0';l.append(input);dialog.querySelector('[data-extras]').append(l);}
  for(const method of methods){const l=document.createElement('label'),r=document.createElement('input');r.type='radio';r.name='method';r.value=method;r.required=true;l.append(r,document.createTextNode(method));dialog.querySelector('[data-methods]').append(l);}
@@ -28,7 +41,7 @@ export function closeForm(ride,commit){
  const estimate=()=>{if(e.km.value!=='')e.base.value=(suggestedFare(Number(e.km.value),now,e.night.checked)/100).toFixed(2);};
  const read=()=>{const base=cents(Number(e.base.value)),extras=Object.fromEntries(extraKeys.map(k=>[k,cents(Number(e[k].value))]));return {base,extras,total:base+Object.values(extras).reduce((a,b)=>a+b,0)};};
  let editedCollected=false;
- function update(){const {total}=read();dialog.querySelector('[data-total]').textContent='Total registrado: $U '+(total/100).toFixed(2);if(!editedCollected)e.collected.value=e.method.value==='Fiado / Convenio'?'0':e.method.value==='Mercado Pago'?(ride.paymentResult?.status==='approved'?(ride.paymentResult.cents/100).toFixed(2):'0'):(total/100).toFixed(2);}
+ function update(){const {total}=read();const mode=e.meterMode.value,isNight=mode==='auto'?meterNight():mode==='night',estimate=e.km.value===''?null:calcularTarifaCanelones(Number(e.km.value),isNight);dialog.querySelector('[data-meter]').textContent=estimate===null?'Ingresá los km.':'Reloj simulado '+(isNight?'nocturno':'diurno')+': $U '+estimate.toFixed(2)+' · solo referencia privada.';dialog.querySelector('[data-total]').textContent='Total registrado: $U '+(total/100).toFixed(2);if(!editedCollected)e.collected.value=e.method.value==='Fiado / Convenio'?'0':e.method.value==='Mercado Pago'?(ride.paymentResult?.status==='approved'?(ride.paymentResult.cents/100).toFixed(2):'0'):(total/100).toFixed(2);}
  e.collected.oninput=()=>editedCollected=true;form.addEventListener('input',update);
  dialog.querySelector('[data-estimate]').onclick=()=>{estimate();update();};estimate();update();
  if(ride.paymentResult?.status==='approved'){e.method.value='Mercado Pago';update();}
