@@ -42,6 +42,23 @@ service cloud.firestore {
     && (!request.resource.data.oca || (request.resource.data.holder.size()>0 && request.resource.data.account.matches('[0-9]{4,30}')));
   }
   match /settlements/{id} { allow get: if driver(); }
+  function money(n) { return n is int && n>=0 && n<=100000000; }
+  match /driverClosures/{id} {
+   allow read: if driver();
+   allow create: if driver()
+    && get(/databases/$(database)/documents/rides/$(id)).data.state=='En curso'
+    && getAfter(/databases/$(database)/documents/rides/$(id)).data.state=='Finalizado'
+    && request.resource.data.keys().hasOnly(['closedAt','origin','destination','meters','base','extras','total','collected','method','convention'])
+    && request.resource.data.closedAt==request.time
+    && shortText(request.resource.data.origin,2200) && shortText(request.resource.data.destination,2200)
+    && request.resource.data.meters is int && request.resource.data.meters>=0 && request.resource.data.meters<=2000000
+    && request.resource.data.extras.keys().hasOnly(['espera','peaje','valijas','convenio'])
+    && money(request.resource.data.base) && money(request.resource.data.extras.espera) && money(request.resource.data.extras.peaje) && money(request.resource.data.extras.valijas) && money(request.resource.data.extras.convenio)
+    && money(request.resource.data.total) && request.resource.data.total==request.resource.data.base+request.resource.data.extras.espera+request.resource.data.extras.peaje+request.resource.data.extras.valijas+request.resource.data.extras.convenio
+    && money(request.resource.data.collected) && request.resource.data.collected<=request.resource.data.total
+    && request.resource.data.method in ['Efectivo','Débito (POS / Tap to Phone)','Transferencia','Fiado / Convenio','Mercado Pago']
+    && request.resource.data.convention in ['','COMECA','SEMIC','Otro'];
+  }
   match /settings/payments { allow get: if signed(); }
   match /guestPhones/{phone} {
    allow create: if signed() && guest() && phone.matches('[+][1-9][0-9]{7,14}')
