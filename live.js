@@ -93,11 +93,16 @@ async function start() {
  const {doc, collection, query, where, onSnapshot, setDoc, getDocFromServer, updateDoc, runTransaction, GeoPoint, serverTimestamp} = dbSDK;
  const service = doc(db,'service','taxi');
  let listeners = [], generation = 0;
+ let taxiMode='Fuera de servicio', lastRides=null, queueOrder='time', queueOrigin=null, openTripMap=null;
+ const scheduledAt=ride=>{const m=ride.summary?.match(/^Reserva para (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \(Uruguay\)/);return m?Date.parse(m[1]+'T'+m[2]+'-03:00'):null;};
+ const createdAt=ride=>ride.created?.toMillis?.()||0;
+ const distance=(a,b)=>{if(!a||!b)return Infinity;const rad=Math.PI/180,dLat=(b.latitude-a.latitude)*rad,dLon=(b.longitude-a.longitude)*rad;const h=Math.sin(dLat/2)**2+Math.cos(a.latitude*rad)*Math.cos(b.latitude*rad)*Math.sin(dLon/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.min(1,h)));};
  function disconnect() {
   generation++;
   listeners.forEach(off => off());
   listeners = [];
   stopGPS();
+  openTripMap?.close();lastRides=null;queueOrigin=null;taxiMode='Fuera de servicio';
   el('rides').replaceChildren();
   if (isDriver) el('panel').hidden = true;
   else el('reserve').disabled = true;
@@ -149,15 +154,16 @@ async function start() {
    return {name,point:saved?[saved.latitude,saved.longitude]:pair?.length===2&&pair.every(Number.isFinite)?pair:null};
   }
   const start=endpoint('Recogida:',value.start||ride.pickup),end=endpoint('Destino:',value.end);
-  const dialog=document.createElement('dialog');
+  openTripMap?.close();
+  const dialog=document.createElement('dialog');dialog.className='taxi-map-panel';
   dialog.style.cssText='width:min(92vw,580px);max-height:88vh;overflow:auto;background:#202629;color:white;border:1px solid #526166;border-radius:12px;padding:16px;';
-  dialog.innerHTML='<button type="button" data-close>Volver a la reserva</button><h2>Recorrido del viaje</h2><p data-label></p><div data-map style="height:36vh;min-height:200px"></div><p data-status role="status"></p><div data-edit><p>Para corregir las ubicaciones, elegí un punto y tocá su posición en el mapa.</p><select aria-label="Punto para marcar"><option value="">Elegir punto</option><option value="start">Recogida</option><option value="end">Destino</option></select><label>Distancia por calles (km)<input data-km inputmode="decimal"></label><label>Tarifa del viaje<select data-rate><option value="">Elegir franja</option><option value="day">Diurna</option><option value="night">Nocturna o con recargo</option></select></label><p data-price></p><button data-save>Guardar recorrido y estimación</button></div>';
+  dialog.innerHTML='<button type="button" data-close>Volver a la reserva</button><button type="button" data-size aria-expanded="true">Minimizar mapa</button><h2>Recorrido del viaje</h2><p data-label></p><div data-map style="height:36vh;min-height:200px"></div><p data-status role="status"></p><div data-edit><p>Para corregir las ubicaciones, elegí un punto y tocá su posición en el mapa.</p><select aria-label="Punto para marcar"><option value="">Elegir punto</option><option value="start">Recogida</option><option value="end">Destino</option></select><label>Distancia por calles (km)<input data-km inputmode="decimal"></label><label>Tarifa del viaje<select data-rate><option value="">Elegir franja</option><option value="day">Diurna</option><option value="night">Nocturna o con recargo</option></select></label><p data-price></p><button data-save>Guardar recorrido y estimación</button></div>';
   const get=s=>dialog.querySelector(s),km=get('[data-km]'),rate=get('[data-rate]'),save=get('[data-save]');
   get('[data-edit]').hidden=!isDriver;
   rate.value=value.rate||'';
   km.value=value.meters?(value.meters/1000).toString():'';
   get('[data-label]').textContent=start.name+' → '+end.name;
-  document.body.append(dialog);dialog.showModal();
+  document.body.append(dialog);dialog.show();
   let view=null,layer=null,controller=null,revision=0;
   const price=()=>airportPickup(start.name,start.point)?null:tripFare(Number(km.value.replace(',','.'))*1000,rate.value);
   function preview(){
@@ -168,6 +174,7 @@ async function start() {
   km.oninput=rate.onchange=preview;
   preview();
   get('[data-close]').onclick=()=>dialog.close();
+  get('[data-size]').onclick=()=>{const small=dialog.classList.toggle('compact');get('[data-size]').textContent=small?'Maximizar mapa':'Minimizar mapa';get('[data-size]').setAttribute('aria-expanded',String(!small));requestAnimationFrame(()=>view?.invalidateSize());};
   const marker=Date.now();
   history.pushState({...history.state,taxiTripMap:marker},'');
   const back=()=>{if(dialog.open)dialog.close();};
@@ -175,7 +182,7 @@ async function start() {
   dialog.onclose=()=>{
    window.removeEventListener('popstate',back);
    if(history.state?.taxiTripMap===marker)history.back();
-   revision++;controller?.abort();view?.remove();dialog.remove();
+   revision++;controller?.abort();view?.remove();dialog.remove();if(openTripMap?.id===ref.id)openTripMap=null;
   };
   if(window.L){
    view=L.map(get('[data-map]')).setView([-34.5252,-56.2806],14);
@@ -195,10 +202,7 @@ async function start() {
    if(view){
     if(start.point)L.marker(start.point).bindTooltip('Recogida').addTo(layer);
     if(end.point)L.marker(end.point).bindTooltip('Destino').addTo(layer);
-    if(ride.driverGPS && steps[ride.state]){
-     const taxi=[ride.driverGPS.latitude,ride.driverGPS.longitude];
-     L.circleMarker(taxi,{radius:8,color:'#674100',fillColor:'#ffd34c',fillOpacity:1}).bindTooltip('Última ubicación del taxi').addTo(layer);
-    }
+
     if(pts.length)view.fitBounds(L.latLngBounds(pts).pad(0.15),{maxZoom:16});
    }
    const status=get('[data-status]');
@@ -226,7 +230,9 @@ async function start() {
    try{await updateDoc(ref,{trip});dialog.close();say('Recorrido y precio actualizados para ambos.');}
    catch{get('[data-status]').textContent='No se pudo guardar el recorrido.';preview();}
   };
-  draw();
+  let liveTaxi=null;
+  openTripMap={id:ref.id,close:()=>{if(dialog.open)dialog.close();},update:current=>{ride=current;if(!view)return;if(liveTaxi)view.removeLayer(liveTaxi);liveTaxi=null;if(ride.driverGPS&&steps[ride.state])liveTaxi=L.circleMarker([ride.driverGPS.latitude,ride.driverGPS.longitude],{radius:9,color:'#674100',fillColor:'#ffd34c',fillOpacity:1}).bindTooltip('Ubicación actualizada del taxi').addTo(view);}};
+  draw();openTripMap.update(ride);
  }
  function showRides(snapshot) {
   const list = el('rides');
@@ -235,7 +241,28 @@ async function start() {
   const archive=document.createElement('details'), archiveTitle=document.createElement('summary');
   archive.dataset.id='archive';archive.open=opened.has('archive');archive.append(archiveTitle);
   let archived=0;
-  const sorted = snapshot.docs.slice().sort((a,b) => (b.data().created?.seconds || 0)-(a.data().created?.seconds || 0));
+  lastRides=snapshot;
+  const activeRide=snapshot.docs.find(d=>steps[d.data().state])?.data(),anchor=activeRide?.trip?.end||queueOrigin;
+  const pending=snapshot.docs.filter(d=>d.data().state==='Pendiente');
+  if(isDriver&&pending.length){
+   const controls=document.createElement('div'),select=document.createElement('select'),label=document.createElement('label');
+   label.textContent=pending.length+' solicitudes pendientes · ordenar por ';select.setAttribute('aria-label','Orden de solicitudes');
+   for(const [v,t] of [['time','Horario y orden de llegada'],['near','Más cercano (distancia en línea recta)']]){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o);}
+   select.value=queueOrder;select.onchange=()=>{queueOrder=select.value;showRides(snapshot);};label.append(select);controls.append(label);
+   if(!activeRide?.trip?.end)button(controls,'Usar mi ubicación para ordenar',()=>new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(pos=>{queueOrigin={latitude:pos.coords.latitude,longitude:pos.coords.longitude};queueOrder='near';if(lastRides)showRides(lastRides);resolve();},reject,{timeout:10000})));
+   list.append(controls);
+  }
+  const rank=r=>steps[r.state]?0:r.state==='Pendiente'?1:2;
+  const sorted=snapshot.docs.slice().sort((a,b)=>{
+   const x=a.data(),y=b.data();if(!isDriver)return createdAt(y)-createdAt(x);
+   if(rank(x)!==rank(y))return rank(x)-rank(y);if(x.state!=='Pendiente')return createdAt(y)-createdAt(x);
+   const xt=scheduledAt(x),yt=scheduledAt(y),now=Date.now(),due=t=>t!==null&&t<=now+15*60000;
+   if(due(xt)!==due(yt))return due(xt)?-1:1;
+   if(xt!==null&&yt!==null&&xt!==yt)return xt-yt;if((xt===null)!==(yt===null))return xt===null?-1:1;
+   if(queueOrder==='near'&&anchor){const xd=distance(anchor,x.trip?.start||x.pickup),yd=distance(anchor,y.trip?.start||y.pickup);if(xd!==yd)return xd<yd?-1:1;}
+   return createdAt(x)-createdAt(y);
+  });
+  if(openTripMap){const current=snapshot.docs.find(d=>d.id===openTripMap.id);if(current)openTripMap.update(current.data());}
   if (!sorted.length) list.textContent = 'Todavía no hay reservas.';
   for (const item of sorted) {
    const ride = item.data(), card = document.createElement('article');
@@ -252,6 +279,7 @@ async function start() {
    const addresses=['Recogida:','Destino:'].map(prefix=>ride.summary.split('\n').find(l=>l.startsWith(prefix))?.slice(prefix.length).trim());
    routeLabel.textContent=addresses.filter(Boolean).join(' → ');
    heading.append(badge,document.createTextNode(amount||'Precio pendiente'),routeLabel);
+   if(isDriver&&ride.state==='Pendiente'){const detail=document.createElement('small'),when=scheduledAt(ride),km=distance(anchor,ride.trip?.start||ride.pickup);detail.textContent=(when?'Reserva: '+new Date(when).toLocaleString('es-UY',{timeZone:'America/Montevideo'}):'Próximo turno / ahora')+(Number.isFinite(km)?' · '+km.toFixed(1)+' km en línea recta':'');heading.append(detail);}
    row.append(heading,card);card.append(title,body);
    if(isDriver && ride.phone && referencePhone(ride.phone)){
     const call=document.createElement('a');call.href='tel:'+ride.phone;call.textContent='Llamar al pasajero · '+ride.phone;card.append(call);
@@ -291,7 +319,8 @@ async function start() {
     card.append(eta);
    }
    if (isDriver && ride.state === 'Pendiente') {
-    for (const [label,next] of [['Aceptar','Aceptado'],['Rechazar','Rechazado']]) button(card,label,() => transition(item.ref,next));
+    if(taxiMode==='Libre')button(card,'Aceptar viaje',()=>transition(item.ref,'Aceptado'));else{const wait=document.createElement('p');wait.textContent='En espera. Podrás aceptar cuando el taxi esté libre.';card.append(wait);}
+    button(card,'Rechazar',()=>transition(item.ref,'Rechazado'));
    }
    if (isDriver && steps[ride.state]) {
     button(card,steps[ride.state],() => transition(item.ref,steps[ride.state]));
@@ -306,18 +335,20 @@ async function start() {
  }
  function connect(user) {
   const tokenRef = doc(db,'devices',user.uid);
-  el('alerts').onclick = async () => {
+  const registerAlerts = async (ask=false) => {
    try {
     if (!window.Notification || !registration) return say('Este navegador solo admite avisos dentro de la app.');
-    if (await Notification.requestPermission() !== 'granted') return say('Avisos disponibles dentro de la app.');
+    const permission=ask?await Notification.requestPermission():Notification.permission;if(permission!=='granted')return;
     const settings = (await getDocFromServer(doc(db,'settings','push'))).data();
     if (!settings?.vapidKey) return say('Avisos activados con la app abierta. Falta configurar el envío en segundo plano.');
     const messaging = await import(sdk+'firebase-messaging.js');
     const token = await messaging.getToken(messaging.getMessaging(app),{vapidKey:settings.vapidKey,serviceWorkerRegistration:await navigator.serviceWorker.ready});
     await setDoc(tokenRef,{token});
-    say('Este dispositivo quedó registrado para recibir avisos.');
+    el('alerts').textContent='Avisos activados · comprobar';say('Este dispositivo quedó registrado para recibir avisos.');
    } catch {say('No se pudo registrar el dispositivo para avisos en segundo plano.');}
   };
+  el('alerts').onclick=()=>registerAlerts(true);
+  if(window.Notification?.permission==='granted')void registerAlerts();
   let collectionSettings={};
   const configRef=doc(db,'settings','collection');
   listeners.push(onSnapshot(configRef,snap=>{
@@ -341,7 +372,7 @@ async function start() {
   };
   else el('payment').onchange=()=>{
    const method=el('payment').value;
-   el('payNote').textContent=method==='OCA Blue'?'Cuando el conductor acepte el viaje, verás el importe y la cuenta OCA Blue en Mis reservas.':method==='Handy Tap'?'Pagás en el taxi acercando tu tarjeta o celular al dispositivo del conductor.':method==='Mercado Pago'?'Al reservar podrás abrir el cobro seguro por el importe estimado en pesos.':'';
+   el('payNote').textContent=method==='OCA Blue'?'Cuando el conductor acepte el viaje, verás el importe y la cuenta OCA Blue en Mis reservas.':method==='Handy Tap'?'Pagás en el taxi acercando tu tarjeta o celular al dispositivo del conductor.':method==='Mercado Pago'?'Después de que el conductor acepte la reserva podrás abrir el cobro seguro en pesos.':'';
   };
   let hasHistory=false, historyReady=false;
   if(!isDriver)listeners.push(onSnapshot(doc(db,'settings','payments'),snap=>{
@@ -354,12 +385,13 @@ async function start() {
   let previous = null;
   const failure = () => {disconnect();say('Central desconectada. Revisá el acceso o usá WhatsApp.');};
   listeners.push(onSnapshot(service, snap => {
-   const value = snap.data();
+   const value = snap.data();taxiMode=value?.mode||'Fuera de servicio';
    paintState(el(isDriver?'availability':'liveStatus'),value?.mode || 'Fuera de servicio');
    if (isDriver) {
     el('availability').value = value?.mode || 'Fuera de servicio';
     el('availability').disabled = Boolean(value?.trip);
-   } else el('liveStatus').textContent = 'Taxi: '+(value?.mode || 'Fuera de servicio');
+   } else el('liveStatus').textContent = 'Taxi: '+taxiMode+(taxiMode==='Ocupado'?' · Podés solicitar el próximo turno o reservar para más tarde. La hora se confirma con el conductor.':'');
+   if(isDriver&&lastRides)showRides(lastRides);
   },failure));
   listeners.push(onSnapshot(isDriver ? rides : query(rides,where('owner','==',user.uid)),{includeMetadataChanges:true},snap => {
    if (previous && !snap.metadata.hasPendingWrites) {
