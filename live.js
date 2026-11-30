@@ -198,9 +198,30 @@ async function start() {
   await authSDK.setPersistence(auth,authSDK.browserSessionPersistence);
   el('login').onsubmit = async event => {
    event.preventDefault();
-   try {await authSDK.signInWithEmailAndPassword(auth,el('email').value,el('password').value);}
+   try {await authSDK.signInWithEmailAndPassword(auth,el('email').value.trim(),el('password').value);}
    catch {say('No se pudo iniciar sesión. Revisá tus datos.');}
    el('password').value = '';
+  };
+  el('resetKey').onclick = async () => {
+   if (!el('email').reportValidity()) return;
+   try {
+    await authSDK.sendPasswordResetEmail(auth,el('email').value.trim());
+    say('Revisá tu correo para recuperar la contraseña de TaxiApp.');
+   } catch {say('No se pudo solicitar el correo. Probá de nuevo en unos minutos.');}
+  };
+  el('verifyEmail').onclick = async () => {
+   try {
+    await authSDK.sendEmailVerification(auth.currentUser);
+    say('Abrí el enlace de Firebase en tu correo y después tocá «Ya verifiqué mi correo».');
+   } catch {say('No se pudo enviar. Revisá si ya recibiste un correo de Firebase.');}
+  };
+  el('recheck').onclick = async () => {
+   try {
+    await auth.currentUser.reload();
+    if (!auth.currentUser.emailVerified) return say('Todavía falta confirmar el enlace del correo.');
+    await auth.currentUser.getIdToken(true);
+    location.reload();
+   } catch {say('No se pudo actualizar la sesión. Volvé a ingresar.');}
   };
   el('logout').onclick = async () => {
    try {await dbSDK.deleteDoc(doc(db,'devices',auth.currentUser.uid));}
@@ -247,7 +268,11 @@ async function start() {
  }
  authSDK.onAuthStateChanged(auth,async user => {
   disconnect();const version = generation;
-  if (isDriver) el('login').hidden = false;
+  if (isDriver) {
+   el('login').hidden = false;
+   el('verifyBox').hidden = !user || user.emailVerified;
+   if (user && !user.emailVerified) return say('Para abrir la central, verificá el correo de esta cuenta.');
+  }
   if (!user) return say('Ingresá con la cuenta autorizada.');
   try {
    if (isDriver) await getDocFromServer(doc(db,'private','operator'));
