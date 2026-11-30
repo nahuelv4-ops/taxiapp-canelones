@@ -14,3 +14,12 @@ Colores, sesión local, registro push automático con permiso existente, instala
 4. Minimizar/maximizar mapa, conservar GPS y ruta, comprobar actualización del marcador y retorno a central. Probar pérdida de conexión, fallback WhatsApp y actualización de caché.
 5. Probar instalación desde enlace, compartir, tarjetas POS chip vs Handy NFC, transferencias OCA Blue y Mercado Pago en pruebas. Confirmar recepción de estados y colores.
 6. Registrar resultados observados y bloqueos. Publicar definitivo únicamente después de pruebas satisfactorias y sin exponer secretos ni datos de pasajeros.
+
+## Actualización GPS (30/11/2026)
+Implementación en navigation.mjs, integrada en live.js, rides.css, build.sh y sw.js. Ejecutadas en Windows: node --check de live.js (copia .mjs), navigation.mjs y sw.js; node navigation.test.mjs, exit 0. Falta prueba de navegador y dispositivos, no desplegado.
+- En una reserva ficticia con dos puntos válidos, aceptar, conceder GPS, verificar dos líneas azul/verde y métricas por etapa y total.
+- Simular posición con precisión <=25 m dentro y fuera del radio de 35 m. Entrar cambia la ruta visual al destino, pero no confirma subida; pulsar Pasajero a bordo para actualizar el estado mediante las transiciones permitidas por Firestore.
+- Activar voz con el botón, simular progreso por una maniobra y dos posiciones precisas desviadas >50 m tras el intervalo de 30 s; verificar recálculo, sin duplicados. Comprobar errores de red y reintentos, parada y cierre de sesión.
+- Minimizar y maximizar sin desmontar el mapa, comprobar actualizaciones de ubicación y voz mientras se usa la central. No garantizar ejecución con PWA cerrada o suspendida.
+- Finalizar un viaje con solicitudes pendientes futuras ficticias dentro y fuera de los 40 minutos; verificar prioridad y distancia Haversine, botón de aceptación, confirmación de horario futuro y una sola carrera activa. Son horarios solicitados, no compromisos confirmados; agenda independiente aún pendiente.
+- Probar viaje de punta a punta con ambos celulares, notificaciones y cobros de prueba. No usar el servidor OSRM de demostración para actividad comercial: configurar proveedor autorizado (TAXI_ROUTING_URL) y revisar privacidad de coordenadas, mapas y cuotas antes de publicar. No contratar servicios sin autorización.
