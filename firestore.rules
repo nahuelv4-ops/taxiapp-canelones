@@ -87,11 +87,13 @@ service cloud.firestore {
    allow read: if signed() && (resource.data.owner == request.auth.uid || driver());
    allow create: if signed() && request.resource.data.owner == request.auth.uid
     && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip','phone','payOnline','paymentMethod','transfer','requestKind','scheduledAt','scheduleSlots','delayMinutes'])
-    && request.resource.data.requestKind in ['now','next','scheduled']
-    && ((request.resource.data.requestKind=='scheduled' && request.resource.data.scheduledAt is timestamp && request.resource.data.scheduledAt>request.time)
-      || (request.resource.data.requestKind!='scheduled' && request.resource.data.scheduledAt==null))
-    && request.resource.data.scheduleSlots is list && request.resource.data.scheduleSlots.size()==0
-    && request.resource.data.delayMinutes==0
+    && ((!('requestKind' in request.resource.data) && !('scheduledAt' in request.resource.data)
+      && !('scheduleSlots' in request.resource.data) && !('delayMinutes' in request.resource.data))
+     || (request.resource.data.requestKind in ['now','next','scheduled']
+      && ((request.resource.data.requestKind=='scheduled' && request.resource.data.scheduledAt is timestamp && request.resource.data.scheduledAt>request.time)
+       || (request.resource.data.requestKind!='scheduled' && request.resource.data.scheduledAt==null))
+      && request.resource.data.scheduleSlots is list && request.resource.data.scheduleSlots.size()==0
+      && request.resource.data.delayMinutes==0))
     && (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod in ['OCA Blue','Handy Tap'])
     && (!('transfer' in request.resource.data) || (request.resource.data.paymentMethod=='OCA Blue' && request.resource.data.transfer.keys().hasOnly(['holder','account']) && request.resource.data.transfer.account==get(/databases/$(database)/documents/settings/collection).data.account && request.resource.data.transfer.holder==get(/databases/$(database)/documents/settings/collection).data.holder && get(/databases/$(database)/documents/settings/collection).data.oca==true))
     && (!('payOnline' in request.resource.data) || (request.resource.data.payOnline == true && get(/databases/$(database)/documents/settings/payments).data.enabled == true && get(/databases/$(database)/documents/settings/payments).data.heartbeat > request.time.toMillis()-180000))

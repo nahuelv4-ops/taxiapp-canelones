@@ -21,8 +21,8 @@ try{
  const ref=doc(passenger,'rides/reserva-agenda');
  await assertSucceeds(setDoc(ref,ride));
  await assertFails(getDoc(doc(stranger,'rides/reserva-agenda')));
- const {requestKind,scheduledAt,scheduleSlots,...legacyRide}=ride;
- await assertFails(setDoc(doc(passenger,'rides/sin-agenda'),legacyRide));
+ const {requestKind,scheduledAt,scheduleSlots,delayMinutes,...legacyRide}=ride;
+ await assertSucceeds(setDoc(doc(passenger,'rides/cliente-version-anterior'),legacyRide));
 
  await assertSucceeds(runTransaction(driver,async tx=>{
   const current=(await tx.get(doc(driver,'rides/reserva-agenda'))).data();

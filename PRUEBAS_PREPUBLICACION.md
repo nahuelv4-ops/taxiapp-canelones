@@ -44,5 +44,6 @@ Observaciones aportadas por el conductor: 800 m = $104, 900 m = $116. El compara
 - La reserva programada usa `requestKind`, `scheduledAt` y cuatro bloques de 15 minutos. Confirmarla no ocupa el taxi; la transacción falla si existe superposición. El inicio se permite desde 15 minutos antes. Pasajero y conductor pueden cancelar y liberan los bloques de forma atómica.
 - Añadidos avisos de demora, vibración en push, resumen de turno y columna CSV de fiado/convenio no cobrado, identificada como descuento exclusivo de la entrega a la empresa.
 - Reglas probadas con emulador: privacidad, agenda, demora, rechazo de inicio anticipado y cancelación. Suites `navigation`, `schedule`, `shift` y `firestore` correctas con `npm test`.
+- Las reglas conservan compatibilidad de creación con la versión pública anterior durante la prueba, para que el despliegue de reglas no interrumpa solicitudes existentes.
 - OSRM comunitario se limita a localhost y canales `--` de vista previa. Producción exige `TAXI_ROUTING_URL`; no publicar definitivamente sin proveedor autorizado o servidor propio accesible por HTTPS.
 - Pendiente por bloqueo externo: Firebase CLI requiere iniciar sesión del titular. Después: canal de prueba, prueba real en dos celulares, VAPID/emisor privado y proveedor de rutas. No se activó Blaze ni se realizó ningún cobro.
