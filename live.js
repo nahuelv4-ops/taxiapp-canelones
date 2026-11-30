@@ -154,7 +154,7 @@ async function start() {
    return {name,point:saved?[saved.latitude,saved.longitude]:pair?.length===2&&pair.every(Number.isFinite)?pair:null};
   }
   const start=endpoint('Recogida:',value.start||ride.pickup),end=endpoint('Destino:',value.end);
-  openTripMap?.close();
+  if(openTripMap){say('Cerrá el mapa actual antes de abrir otro recorrido.');return;}
   const dialog=document.createElement('dialog');dialog.className='taxi-map-panel';
   dialog.style.cssText='width:min(92vw,580px);max-height:88vh;overflow:auto;background:#202629;color:white;border:1px solid #526166;border-radius:12px;padding:16px;';
   dialog.innerHTML='<button type="button" data-close>Volver a la reserva</button><button type="button" data-size aria-expanded="true">Minimizar mapa</button><h2>Recorrido del viaje</h2><p data-label></p><div data-map style="height:36vh;min-height:200px"></div><p data-status role="status"></p><div data-edit><p>Para corregir las ubicaciones, elegí un punto y tocá su posición en el mapa.</p><select aria-label="Punto para marcar"><option value="">Elegir punto</option><option value="start">Recogida</option><option value="end">Destino</option></select><label>Distancia por calles (km)<input data-km inputmode="decimal"></label><label>Tarifa del viaje<select data-rate><option value="">Elegir franja</option><option value="day">Diurna</option><option value="night">Nocturna o con recargo</option></select></label><p data-price></p><button data-save>Guardar recorrido y estimación</button></div>';
@@ -319,7 +319,7 @@ async function start() {
     card.append(eta);
    }
    if (isDriver && ride.state === 'Pendiente') {
-    if(taxiMode==='Libre')button(card,'Aceptar viaje',()=>transition(item.ref,'Aceptado'));else{const wait=document.createElement('p');wait.textContent='En espera. Podrás aceptar cuando el taxi esté libre.';card.append(wait);}
+    if(taxiMode==='Libre')button(card,'Aceptar viaje',()=>{const when=scheduledAt(ride);if(when!==null&&when>Date.now()+15*60000&&!window.confirm('Esta reserva es para más tarde. Aceptarla ahora ocupa el taxi. ¿Continuar?'))return;return transition(item.ref,'Aceptado');});else{const wait=document.createElement('p');wait.textContent='En espera. Podrás aceptar cuando el taxi esté libre.';card.append(wait);}
     button(card,'Rechazar',()=>transition(item.ref,'Rechazado'));
    }
    if (isDriver && steps[ride.state]) {
