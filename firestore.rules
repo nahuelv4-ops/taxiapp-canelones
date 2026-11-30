@@ -3,13 +3,19 @@ service cloud.firestore {
  match /databases/{database}/documents {
   function signed() { return request.auth != null; }
   function driver() {
-   return signed() && request.auth.token.email_verified == true && get(/databases/$(database)/documents/private/operator).data.uid == request.auth.uid;
+   return signed() && 'email_verified' in request.auth.token && request.auth.token.email_verified == true && get(/databases/$(database)/documents/private/operator).data.uid == request.auth.uid;
   }
   function point(p) {
    return p == null || (p is latlng);
   }
   function shortText(s, n) { return s is string && s.size() <= n; }
   function active(s) { return s in ['Aceptado','En camino','En puerta','En curso']; }
+  function fourSlots(list) {
+   return list is list && list.size()==4
+    && list[0] is string && list[1] is string && list[2] is string && list[3] is string
+    && list[0]!=list[1] && list[0]!=list[2] && list[0]!=list[3]
+    && list[1]!=list[2] && list[1]!=list[3] && list[2]!=list[3];
+  }
   match /settings/push { allow get: if signed(); }
   match /devices/{uid} {
    allow create, update: if signed() && request.auth.uid == uid
@@ -42,6 +48,16 @@ service cloud.firestore {
     && (!request.resource.data.oca || (request.resource.data.holder.size()>0 && request.resource.data.account.matches('[0-9]{4,30}')));
   }
   match /settlements/{id} { allow get: if driver(); }
+  match /scheduleSlots/{slot} {
+   allow read: if driver();
+   allow create: if driver()
+    && request.resource.data.keys().hasOnly(['ride','scheduledAt'])
+    && request.resource.data.ride is string && request.resource.data.scheduledAt is timestamp
+    && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.ride)).data.state=='Confirmado'
+    && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.ride)).data.scheduleSlots.hasAny([slot]);
+   allow delete: if (driver() || (signed() && get(/databases/$(database)/documents/rides/$(resource.data.ride)).data.owner==request.auth.uid))
+    && getAfter(/databases/$(database)/documents/rides/$(resource.data.ride)).data.state=='Cancelado';
+  }
   function money(n) { return n is int && n>=0 && n<=100000000; }
   match /driverClosures/{id} {
    allow read: if driver();
@@ -70,7 +86,12 @@ service cloud.firestore {
   match /rides/{id} {
    allow read: if signed() && (resource.data.owner == request.auth.uid || driver());
    allow create: if signed() && request.resource.data.owner == request.auth.uid
-    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip','phone','payOnline','paymentMethod','transfer'])
+    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip','phone','payOnline','paymentMethod','transfer','requestKind','scheduledAt','scheduleSlots','delayMinutes'])
+    && request.resource.data.requestKind in ['now','next','scheduled']
+    && ((request.resource.data.requestKind=='scheduled' && request.resource.data.scheduledAt is timestamp && request.resource.data.scheduledAt>request.time)
+      || (request.resource.data.requestKind!='scheduled' && request.resource.data.scheduledAt==null))
+    && request.resource.data.scheduleSlots is list && request.resource.data.scheduleSlots.size()==0
+    && request.resource.data.delayMinutes==0
     && (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod in ['OCA Blue','Handy Tap'])
     && (!('transfer' in request.resource.data) || (request.resource.data.paymentMethod=='OCA Blue' && request.resource.data.transfer.keys().hasOnly(['holder','account']) && request.resource.data.transfer.account==get(/databases/$(database)/documents/settings/collection).data.account && request.resource.data.transfer.holder==get(/databases/$(database)/documents/settings/collection).data.holder && get(/databases/$(database)/documents/settings/collection).data.oca==true))
     && (!('payOnline' in request.resource.data) || (request.resource.data.payOnline == true && get(/databases/$(database)/documents/settings/payments).data.enabled == true && get(/databases/$(database)/documents/settings/payments).data.heartbeat > request.time.toMillis()-180000))
@@ -82,13 +103,42 @@ service cloud.firestore {
     && request.resource.data.created == request.time && request.resource.data.state == 'Pendiente'
     && shortText(request.resource.data.summary, 2200) && point(request.resource.data.pickup)
     && request.resource.data.driverGPS == null && request.resource.data.eta == null;
+   allow update: if driver()
+    && resource.data.state=='Pendiente' && request.resource.data.state=='Confirmado'
+    && resource.data.requestKind=='scheduled' && resource.data.scheduledAt is timestamp
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','scheduleSlots'])
+    && fourSlots(request.resource.data.scheduleSlots)
+    && getAfter(/databases/$(database)/documents/scheduleSlots/$(request.resource.data.scheduleSlots[0])).data.ride==id
+    && getAfter(/databases/$(database)/documents/scheduleSlots/$(request.resource.data.scheduleSlots[1])).data.ride==id
+    && getAfter(/databases/$(database)/documents/scheduleSlots/$(request.resource.data.scheduleSlots[2])).data.ride==id
+    && getAfter(/databases/$(database)/documents/scheduleSlots/$(request.resource.data.scheduleSlots[3])).data.ride==id;
    allow update: if driver() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trip'])
     && validTrip(request.resource.data.trip);
+   allow update: if driver()
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['delayMinutes'])
+    && (active(resource.data.state) || resource.data.state=='Confirmado')
+    && request.resource.data.delayMinutes is int && request.resource.data.delayMinutes>=0 && request.resource.data.delayMinutes<=120;
+   allow update: if signed() && resource.data.owner==request.auth.uid
+    && resource.data.state in ['Pendiente','Confirmado'] && request.resource.data.state=='Cancelado'
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state'])
+    && (resource.data.state=='Pendiente' || (fourSlots(resource.data.scheduleSlots)
+      && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[0]))
+      && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[1]))
+      && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[2]))
+      && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[3]))));
    allow update: if driver()
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','driverGPS','eta'])
     && point(request.resource.data.driverGPS)
     && (request.resource.data.eta == null || (request.resource.data.eta is int && request.resource.data.eta >= 0 && request.resource.data.eta <= 1440))
     && ((resource.data.state == 'Pendiente' && request.resource.data.state in ['Aceptado','Rechazado'])
+     || (resource.data.state == 'Confirmado' && request.resource.data.state == 'Aceptado'
+       && request.time >= resource.data.scheduledAt-duration.value(15,'m'))
+     || (resource.data.state == 'Confirmado' && request.resource.data.state == 'Cancelado'
+       && fourSlots(resource.data.scheduleSlots)
+       && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[0]))
+       && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[1]))
+       && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[2]))
+       && !existsAfter(/databases/$(database)/documents/scheduleSlots/$(resource.data.scheduleSlots[3])))
      || (active(resource.data.state) && (request.resource.data.state == resource.data.state
        || request.resource.data.state == 'Cancelado'
        || (resource.data.state == 'Aceptado' && request.resource.data.state == 'En camino')

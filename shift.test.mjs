@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {RECALC_MS,validFix,nightMap} from './navigation.mjs';
-import {suggestedFare,cents,csv,whatsappLink,locationMessage,calcularTarifaCanelones,meterNight} from './shift.mjs';
+import {suggestedFare,cents,csv,whatsappLink,locationMessage,calcularTarifaCanelones,meterNight,shiftSummary} from './shift.mjs';
 assert.equal(RECALC_MS,12000);
 assert.equal(validFix({latitude:-34,longitude:-56,accuracy:50}),true);
 assert.equal(validFix({latitude:-34,longitude:-56,accuracy:51}),false);
@@ -16,7 +16,8 @@ assert.equal(whatsappLink('bad','test'),null);
 assert.equal(locationMessage({point:[-34,-56],at:0,accuracy:20},61000),null);
 assert.match(locationMessage({point:[-34,-56],at:10000,accuracy:20},20000),/ubicación puntual/);
 const row={closedAt:Date.now(),origin:'=1+1',destination:'Calle "A"; 2',meters:1250,base:10000,extras:{espera:1000,peaje:0,valijas:0,convenio:0},total:11000,collected:0,method:'Fiado / Convenio',convention:'COMECA',id:'test'};
-const result=csv([row]);assert.ok(result.startsWith('\uFEFF'));assert.ok(result.includes('"\'=1+1"'));assert.ok(result.includes('"Calle ""A""; 2"'));assert.ok(result.includes('"1,250"'));assert.ok(result.includes('"110,00";"0,00";"Fiado / Convenio"'));
+const result=csv([row]);assert.ok(result.startsWith('\uFEFF'));assert.ok(result.includes('"\'=1+1"'));assert.ok(result.includes('"Calle ""A""; 2"'));assert.ok(result.includes('"1,250"'));assert.ok(result.includes('"110,00";"0,00";"110,00";"Fiado / Convenio"'));
+assert.deepEqual(shiftSummary([row]),{trips:1,meters:1250,total:11000,collected:0,credit:11000,byMethod:{'Fiado / Convenio':0}});
 console.log('Estabilidad, liquidación, CSV y WhatsApp: pruebas unitarias correctas.');
 
 // Calibración experimental: importes en pesos, sin efecto sobre suggestedFare.

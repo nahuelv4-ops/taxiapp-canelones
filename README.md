@@ -8,6 +8,12 @@ Usar un proyecto Firebase Spark con Authentication anónima para pasajeros y cor
 
 Ejecutar sh build.sh para preparar los archivos públicos. Desplegar las reglas con firebase deploy --only firestore:rules --project ID y crear una vista previa con firebase hosting:channel:deploy prueba --expires 7d --project ID. Agregar el dominio de prueba a los dominios autorizados de Authentication si corresponde. La aplicación lee la configuración web de Firebase Hosting en /__/firebase/init.json. Revisar que este recurso devuelva el proyecto correcto. En otros alojamientos se conserva el flujo de WhatsApp.
 
+Ejecutar `npm ci && npm test` antes de desplegar. Las reservas programadas confirmadas ocupan cuatro bloques de 15 minutos en `scheduleSlots`; la operación y su cancelación son atómicas y están protegidas por reglas.
+
+## Mapas y rutas
+
+El mapa usa teselas interactivas de OpenStreetMap con atribución. `routing.js` permite el servidor comunitario de OSRM únicamente en localhost y canales de vista previa de Firebase. Antes de publicar el sitio definitivo, definir `window.TAXI_ROUTING_URL` con un endpoint OSRM/Valhalla autorizado para uso comercial. Si no se configura, la app no envía coordenadas a un servidor de demostración: conserva el mapa, el ingreso manual de km y el respaldo por WhatsApp, pero las rutas por calles y la navegación quedan sin servicio.
+
 ## Avisos
 
 Los cambios se muestran en tiempo real con la app abierta. Para avisos push en Android, crear una clave Web Push en Firebase Cloud Messaging y guardar su clave pública como vapidKey en settings/push. Cada usuario toca Activar avisos en el dispositivo que desea registrar. Se conserva un dispositivo receptor por cuenta. El historial anónimo del pasajero corresponde al navegador donde creó la reserva.

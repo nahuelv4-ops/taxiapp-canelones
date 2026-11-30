@@ -11,17 +11,22 @@ async function deliver(ref) {
  const snapshot = await ref.get();
  if (!snapshot.exists) return;
  const ride = snapshot.data(), marker = db.doc('deliveries/'+ref.id);
- if ((await marker.get()).get('state') === ride.state) return;
+ const revision=ride.state+':'+(ride.delayMinutes||0);
+ if ((await marker.get()).get('revision') === revision) return;
  const booking = ride.state === 'Pendiente';
- const device = await db.doc('devices/'+(booking ? operator : ride.owner)).get();
- if (device.exists) {
+ const recipients=booking?[operator]:ride.state==='Cancelado'?[ride.owner,operator]:[ride.owner];
+ for(const uid of new Set(recipients)){
+  const device = await db.doc('devices/'+uid).get();
+  if (device.exists) {
   try {
-   await messaging.send({token:device.get('token'),data:{kind:booking ? 'booking' : 'status'},webpush:{headers:{TTL:'900',Urgency:'high'}}});
+   const kind=booking?'booking':uid===operator?'driverStatus':'status';
+   await messaging.send({token:device.get('token'),data:{kind},webpush:{headers:{TTL:'900',Urgency:'high'}}});
   } catch (error) {
    if (!['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(error.code)) throw error;
   }
+  }
  }
- await marker.set({state:ride.state});
+ await marker.set({revision,state:ride.state});
 }
 const queue = new Set();
 let running = false;

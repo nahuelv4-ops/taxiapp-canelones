@@ -34,7 +34,7 @@ async function processRide(ref){
   }
   return;
  }
- if(!['Aceptado','En camino','En puerta','En curso'].includes(ride.state))return;
+ if(!['Confirmado','Aceptado','En camino','En puerta','En curso'].includes(ride.state))return;
  const trip=ride.trip;
  if(!trip||!Number.isFinite(trip.meters)||trip.meters<=0||!['day','night'].includes(trip.rate))return;
  const cents=Math.round((8111+1167*Math.ceil(Math.max(0,trip.meters-700)/140))*(trip.rate==='night'?1.2:1));
@@ -48,7 +48,7 @@ async function processRide(ref){
  if(url.origin!=='https://www.mercadopago.com.uy'||!url.pathname.startsWith('/checkout/'))throw Error('Destino de cobro inesperado.');
  await db.runTransaction(async tx=>{
   const current=(await tx.get(ref)).data();
-  if(current && !current.checkout && current.trip?.cents===cents && ['Aceptado','En camino','En puerta','En curso'].includes(current.state))
+  if(current && !current.checkout && current.trip?.cents===cents && ['Confirmado','Aceptado','En camino','En puerta','En curso'].includes(current.state))
    tx.update(ref,{checkout:{url:url.href,cents,expires}});
  });
 }

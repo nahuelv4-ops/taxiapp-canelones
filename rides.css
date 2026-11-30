@@ -2,6 +2,7 @@
 #rides summary{cursor:pointer;padding:.3rem;line-height:1.5;overflow-wrap:anywhere}
 #rides .state{display:inline-block;border-radius:6px;padding:.1rem .5rem;margin-right:.4rem;font-weight:700;background:#dce3e6;color:#1d292e}
 #rides .pending{background:#ffe39b;color:#503600}
+#rides .confirmed{background:#cffafe;color:#164e63}
 #rides .accepted{background:#ade7c1;color:#104324}
 #rides .moving{background:#b8daff;color:#123e67}
 #rides .closed{background:#d4d7de;color:#30333b}

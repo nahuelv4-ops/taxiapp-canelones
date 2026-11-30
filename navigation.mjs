@@ -19,7 +19,7 @@ export function projection(p,coords){
  return {...best,total};
 }
 export function nextBookings(docs,anchor,now,scheduledAt){
- return docs.map(doc=>({doc,ride:doc.data()})).filter(x=>x.ride.state==='Pendiente')
+ return docs.map(doc=>({doc,ride:doc.data()})).filter(x=>['Pendiente','Confirmado'].includes(x.ride.state))
  .map(x=>({...x,when:scheduledAt(x.ride),meters:haversine(anchor,point(x.ride.trip?.start||x.ride.pickup))}))
  .filter(x=>Number.isFinite(x.when)&&x.when>now&&Number.isFinite(x.meters))
  .sort((a,b)=>Number(b.when<=now+2400000)-Number(a.when<=now+2400000)||a.meters-b.meters||a.when-b.when);
@@ -67,8 +67,8 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
   q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada · ':'')+(a?summary(a):stage===2?'Sin estimación previa':'Calculando…')+' | Verde · destino: '+summary(b)+' | Total de ambas etapas: '+(a&&b?summary({distance:a.distance+b.distance,duration:a.duration+b.duration}):'No disponible')+(stage===2?' | Ruta restante al destino: '+summary(r2):'');
  }
  async function route(a,b,signal){
-  const base=window.TAXI_ROUTING_URL||'https://router.project-osrm.org/route/v1/driving/';
-  const url=base+[a,b].map(p=>p[1]+','+p[0]).join(';')+'?overview=full&geometries=geojson&steps=true';
+  const url=window.TaxiRouting?.url([a,b],'overview=full&geometries=geojson&steps=true');
+  if(!url)throw Error('Falta configurar el proveedor de rutas.');
   const res=await fetch(url,{signal});if(!res.ok)throw Error('Ruta no disponible');
   const data=await res.json(),r=data.routes?.[0];if(!r?.geometry?.coordinates?.length||!Number.isFinite(r.distance)||!Number.isFinite(r.duration))throw Error('Ruta inválida');
   r.coords=r.geometry.coordinates.map(p=>[p[1],p[0]]);

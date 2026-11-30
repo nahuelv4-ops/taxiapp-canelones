@@ -21,11 +21,20 @@ export function calcularTarifaCanelones(distanciaKm,esNocturno=meterNight()){
  return esNocturno?97+fichas*15:Math.round((8111+fichas*1167)/100);
 }
 export const cents=n=>Number.isFinite(n)&&n>=0&&n<=1000000?Math.round(n*100):null;
+export function shiftSummary(rows){
+ const result={trips:rows.length,meters:0,total:0,collected:0,credit:0,byMethod:{}};
+ for(const row of rows){
+  result.meters+=Number.isFinite(row.meters)?row.meters:0;result.total+=row.total||0;result.collected+=row.collected||0;
+  const credit=row.method==='Fiado / Convenio'?Math.max(0,(row.total||0)-(row.collected||0)):0;result.credit+=credit;
+  result.byMethod[row.method]=(result.byMethod[row.method]||0)+(row.collected||0);
+ }
+ return result;
+}
 export function csv(rows){
  const quote=v=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
  const dec=n=>Number.isFinite(n)?(n/100).toFixed(2).replace('.',','):'';
- const cols=['Fecha','Hora','Origen','Destino','Km','Importe base ($U)','Espera ($U)','Peaje ($U)','Valijas ($U)','Convenio ($U)','Extras ($U)','Importe total ($U)','Cobrado ($U)','Medio de pago','Convenio','ID viaje'];
- const lines=rows.map(r=>{const d=new Date(r.closedAt?.toMillis?.()??r.closedAt);return [d.toLocaleDateString('es-UY',{timeZone:'America/Montevideo'}),d.toLocaleTimeString('es-UY',{timeZone:'America/Montevideo'}),r.origin,r.destination,(r.meters/1000).toFixed(3).replace('.',','),dec(r.base),...extraKeys.map(k=>dec(r.extras[k])),dec(extraKeys.reduce((s,k)=>s+r.extras[k],0)),dec(r.total),dec(r.collected),r.method,r.convention,r.id];});
+ const cols=['Fecha','Hora','Origen','Destino','Km','Importe base ($U)','Espera ($U)','Peaje ($U)','Valijas ($U)','Convenio ($U)','Extras ($U)','Importe total ($U)','Cobrado ($U)','Fiado a descontar solo de entrega ($U)','Medio de pago','Convenio','ID viaje'];
+ const lines=rows.map(r=>{const d=new Date(r.closedAt?.toMillis?.()??r.closedAt),credit=r.method==='Fiado / Convenio'?Math.max(0,r.total-r.collected):0;return [d.toLocaleDateString('es-UY',{timeZone:'America/Montevideo'}),d.toLocaleTimeString('es-UY',{timeZone:'America/Montevideo'}),r.origin,r.destination,(r.meters/1000).toFixed(3).replace('.',','),dec(r.base),...extraKeys.map(k=>dec(r.extras[k])),dec(extraKeys.reduce((s,k)=>s+r.extras[k],0)),dec(r.total),dec(r.collected),dec(credit),r.method,r.convention,r.id];});
  return '\uFEFF'+[cols,...lines].map(row=>row.map(quote).join(';')).join('\r\n');
 }
 export function whatsappLink(phone,message){const n=String(phone||'').replace(/^\+/,'');return /^[1-9][0-9]{7,14}$/.test(n)?'https://wa.me/'+n+'?text='+encodeURIComponent(message):null;}

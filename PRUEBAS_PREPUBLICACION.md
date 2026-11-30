@@ -38,3 +38,11 @@ El conductor propone 700 m incluidos, ficha de 85 m, bandera $81/$97 y ficha $12
 
 ### Ajuste con dos lecturas diurnas reales
 Observaciones aportadas por el conductor: 800 m = $104, 900 m = $116. El comparador privado diurno usa ahora bandera 8111 centésimos y ficha 1167 centésimos, redondeo final al peso. Conserva 700 m y 85 m por ficha como hipótesis, no confirmada con viajes largos; conserva perfil nocturno experimental previo sin validar. No modifica la cotización pública ni los cobros. Pruebas shift.test.mjs y navigation.test.mjs y sintaxis shift.mjs/sw.js superadas en PC, commit 4332b06e575e9134518531fc1885f6b4d80582b4, caché v9. Validar distancia y reloj autorizado antes de cambiar tarifas comerciales.
+
+## Agenda, cancelación y proveedor de rutas (30/11/2026)
+
+- La reserva programada usa `requestKind`, `scheduledAt` y cuatro bloques de 15 minutos. Confirmarla no ocupa el taxi; la transacción falla si existe superposición. El inicio se permite desde 15 minutos antes. Pasajero y conductor pueden cancelar y liberan los bloques de forma atómica.
+- Añadidos avisos de demora, vibración en push, resumen de turno y columna CSV de fiado/convenio no cobrado, identificada como descuento exclusivo de la entrega a la empresa.
+- Reglas probadas con emulador: privacidad, agenda, demora, rechazo de inicio anticipado y cancelación. Suites `navigation`, `schedule`, `shift` y `firestore` correctas con `npm test`.
+- OSRM comunitario se limita a localhost y canales `--` de vista previa. Producción exige `TAXI_ROUTING_URL`; no publicar definitivamente sin proveedor autorizado o servidor propio accesible por HTTPS.
+- Pendiente por bloqueo externo: Firebase CLI requiere iniciar sesión del titular. Después: canal de prueba, prueba real en dos celulares, VAPID/emisor privado y proveedor de rutas. No se activó Blaze ni se realizó ningún cobro.
