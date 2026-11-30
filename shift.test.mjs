@@ -20,7 +20,7 @@ const result=csv([row]);assert.ok(result.startsWith('\uFEFF'));assert.ok(result.
 console.log('Estabilidad, liquidación, CSV y WhatsApp: pruebas unitarias correctas.');
 
 // Calibración experimental: importes en pesos, sin efecto sobre suggestedFare.
-for(const [km,day,night] of [[0,81,97],[.7,81,97],[.701,93,112],[.785,93,112],[.786,105,127],[1,129,157],[5,693,862]]){assert.equal(calcularTarifaCanelones(km,false),day);assert.equal(calcularTarifaCanelones(km,true),night);}
+for(const [km,day,night] of [[0,81,97],[.7,81,97],[.701,93,112],[.785,93,112],[.786,104,127],[.8,104,127],[.9,116,142],[1,128,157],[2,268,337],[3,408,517],[5,676,862]]){assert.equal(calcularTarifaCanelones(km,false),day);assert.equal(calcularTarifaCanelones(km,true),night);}
 assert.equal(calcularTarifaCanelones(-1,false),null);
 for(const [timestamp,expected] of [['2026-11-30T19:29:00-03:00',false],['2026-11-30T19:30:00-03:00',true],['2026-12-01T06:29:00-03:00',true],['2026-12-01T06:30:00-03:00',false]])assert.equal(meterNight(new Date(timestamp)),expected);
 assert.equal(suggestedFare(5,new Date(2026,10,30,12),false),44288);
