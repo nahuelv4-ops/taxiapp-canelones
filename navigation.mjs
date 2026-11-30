@@ -35,23 +35,34 @@ export function instruction(step){
  if(m.modifier==='straight'||m.type==='continue'||m.type==='new name')return 'Continuá '+(dir||'recto')+road;
  return 'Girá '+(dir||'según el mapa')+road;
 }
-export function createNavigator({ride,onPosition,onBoard,onStop}){
+export const RECALC_MS=12000;
+export const validFix=c=>Number.isFinite(c?.latitude)&&Number.isFinite(c?.longitude)&&Number.isFinite(c?.accuracy)&&c.accuracy<=50;
+export function nightMap(date=new Date()){const m=date.getHours()*60+date.getMinutes();return m>=1170||m<390;}
+export function initialVoice(){try{if(!window.speechSynthesis)return false;const u=new SpeechSynthesisUtterance('TaxiApp. Iniciando navegación.');u.lang='es-UY';window.speechSynthesis.speak(u);return true;}catch{return false;}}
+export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContact,restoredStage=1,voiceEnabled=false}){
  const pickup=point(ride.trip?.start||ride.pickup),destination=point(ride.trip?.end);
  if(!pickup||!destination||!window.L||!navigator.geolocation)throw Error('Faltan coordenadas, mapa o permiso de GPS.');
  const panel=document.createElement('section');panel.className='driver-nav';
- panel.innerHTML='<div class="nav-toolbar"><strong>GPS TaxiApp</strong><button type="button" data-size aria-expanded="true">Minimizar</button><button type="button" data-voice>Activar voz</button><button type="button" data-stop>Detener GPS</button></div><p data-stage></p><div data-map></div><div data-metrics aria-live="polite"></div><p data-instruction role="status"></p><button type="button" data-board>Pasajero a bordo</button>';
+ panel.innerHTML='<div class="nav-toolbar"><strong>GPS TaxiApp</strong><button type="button" data-size aria-expanded="true">Minimizar</button><button type="button" data-voice>Activar voz</button><button type="button" data-stop>Detener GPS</button></div><p data-stage></p><div data-map></div><div data-metrics aria-live="polite"></div><p data-instruction role="status"></p><button type="button" data-board>Pasajero a bordo</button><button type="button" data-contact>WhatsApp pasajero</button>';
  document.body.append(panel);
  const q=s=>panel.querySelector(s),map=L.map(q('[data-map]')).setView(pickup,15);
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
  L.marker(pickup).bindTooltip('Recogida').addTo(map);L.marker(destination).bindTooltip('Destino').addTo(map);
  L.circle(pickup,{radius:35,color:'#2563EB',fillOpacity:.08}).addTo(map);
  const marker=L.circleMarker(pickup,{radius:9,color:'#222',fillColor:'#ffd34c',fillOpacity:1}).addTo(map);
- let stage=ride.state==='En curso'?2:1,closed=false,voice=false,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,initial1=null,initial2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
+ let stage=ride.state==='En curso'||restoredStage===2?2:1,closed=false,voice=voiceEnabled,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,initial1=null,initial2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
+ let lock=null,lockPending=false,lastFixAt=0,nightTimer=null;
+ async function keepAwake(){if(closed||lockPending||lock||document.visibilityState!=='visible'||!navigator.wakeLock)return;lockPending=true;try{const acquired=await navigator.wakeLock.request('screen');if(closed){await acquired.release();return;}lock=acquired;lock.addEventListener('release',()=>{if(lock===acquired)lock=null;});}catch{}finally{lockPending=false;}}
+ const visibility=()=>{if(document.visibilityState==='visible')void keepAwake();};
+ document.addEventListener('visibilitychange',visibility);void keepAwake();
+ const updateTheme=()=>panel.classList.toggle('night-map',nightMap());updateTheme();nightTimer=setInterval(updateTheme,60000);
+ q('[data-voice]').textContent=voice?'Silenciar voz':'Activar voz';
  const speak=text=>{if(!voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(text);u.lang='es-UY';const voices=speechSynthesis.getVoices();const v=voices.find(v=>v.lang==='es-UY')||voices.find(v=>v.lang.startsWith('es'));if(v){u.voice=v;u.lang=v.lang;}speechSynthesis.cancel();speechSynthesis.speak(u);};
  const summary=r=>r?(r.distance/1000).toFixed(1)+' km · '+Math.ceil(r.duration/60)+' min':'Calculando…';
  function render(){
   q('[data-stage]').textContent=stage===1?'Etapa 1 · hacia el pasajero':confirmed?'Etapa 2 · hacia el destino':'En zona de recogida · confirmá pasajero a bordo';
   q('[data-board]').hidden=confirmed;q('[data-board]').disabled=boarding;
+  q('[data-contact]').textContent=stage===2&&!confirmed?'WhatsApp · estoy en puerta':'WhatsApp pasajero';
   const a=stage===2?initial1:r1,b=stage===2?(initial2||r2):r2;
   q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada · ':'')+(a?summary(a):stage===2?'Sin estimación previa':'Calculando…')+' | Verde · destino: '+summary(b)+' | Total de ambas etapas: '+(a&&b?summary({distance:a.distance+b.distance,duration:a.duration+b.duration}):'No disponible')+(stage===2?' | Ruta restante al destino: '+summary(r2):'');
  }
@@ -67,7 +78,7 @@ export function createNavigator({ride,onPosition,onBoard,onStop}){
  }
  function line(old,r,color){if(old)map.removeLayer(old);return r?L.polyline(r.coords,{color,weight:6,opacity:.9}).addTo(map):null;}
  async function refresh(recalc=false){
-  if(closed||!latest||busy)return;
+  if(closed||!latest||busy||(recalc&&Date.now()-lastFetch<RECALC_MS))return;
   busy=true;lastFetch=Date.now();const version=++revision,currentStage=stage,from=latest.slice();
   controller=new AbortController();const request=controller,timer=setTimeout(()=>request.abort(),12000);
   if(recalc)speak('Recalculando ruta');
@@ -81,16 +92,16 @@ export function createNavigator({ride,onPosition,onBoard,onStop}){
   finally{clearTimeout(timer);busy=false;if(!closed&&currentStage!==stage)void refresh();}
  }
  function advance(){
-  if(stage===2)return;stage=2;revision++;controller?.abort();if(blue)map.removeLayer(blue);blue=null;r1=null;announced.clear();progress=0;off=0;render();speak('Llegaste al punto de recogida. Confirmá pasajero a bordo.');if(!busy)void refresh();
+  if(stage===2)return;stage=2;onStage?.(2);revision++;controller?.abort();if(blue)map.removeLayer(blue);blue=null;r1=null;announced.clear();progress=0;off=0;render();speak('Llegaste al punto de recogida. Confirmá pasajero a bordo.');if(!busy)void refresh();
  }
  function position(pos){
-  if(closed)return;latest=[pos.coords.latitude,pos.coords.longitude];accuracy=pos.coords.accuracy;marker.setLatLng(latest);
+  if(closed||!validFix(pos.coords))return;latest=[pos.coords.latitude,pos.coords.longitude];lastFixAt=Date.now();accuracy=pos.coords.accuracy;marker.setLatLng(latest);
   if(stage===1&&accuracy<=25&&haversine(latest,pickup)<=35)advance();
   const r=stage===1?r1:r2;
-  if(!r){if(Date.now()-lastFetch>=15000)void refresh();}
+  if(!r){if(Date.now()-lastFetch>=RECALC_MS)void refresh();}
   else if(accuracy<=35){
    const p=projection(latest,r.coords);off=p.distance>50?off+1:0;
-   if(off>=2&&Date.now()-lastFetch>=30000&&!busy)void refresh(true);
+   if(off>=2&&Date.now()-lastFetch>=RECALC_MS&&!busy)void refresh(true);
    else if(p.distance<=50){progress=Math.max(progress,p.along);
     const next=r.turns.findIndex(t=>t.at>=progress-15&&!announced.has(t.at));
     if(next>=0){const t=r.turns[next],remain=Math.max(0,t.at-progress);q('[data-instruction]').textContent='En '+Math.round(remain)+' m: '+t.text;if(remain<=100){announced.add(t.at);speak('En '+Math.round(remain)+' metros, '+t.text);}}
@@ -101,8 +112,9 @@ export function createNavigator({ride,onPosition,onBoard,onStop}){
  q('[data-size]').onclick=()=>{const small=panel.classList.toggle('compact');q('[data-size]').textContent=small?'Maximizar':'Minimizar';q('[data-size]').setAttribute('aria-expanded',String(!small));requestAnimationFrame(()=>map.invalidateSize());};
  q('[data-voice]').onclick=()=>{if(!window.speechSynthesis){q('[data-instruction]').textContent='Voz no disponible en este navegador.';return;}voice=!voice;q('[data-voice]').textContent=voice?'Silenciar voz':'Activar voz';if(voice)speak('Guía por voz activada');else speechSynthesis.cancel();};
  q('[data-board]').onclick=async()=>{if(boarding||closed)return;boarding=true;render();try{await onBoard();if(closed)return;confirmed=true;advance();render();speak('Continuá hacia el destino');}catch{if(!closed)q('[data-instruction]').textContent='No se pudo confirmar pasajero a bordo. Reintentá con conexión.';}finally{boarding=false;if(!closed)render();}};
+ q('[data-contact]').onclick=()=>onContact?.(stage===2&&!confirmed?'arrived':'way',stage===1&&r1?Math.ceil(r1.duration*Math.max(0,1-progress/Math.max(1,projection(latest||pickup,r1.coords).total))/60):null);
  q('[data-stop]').onclick=()=>{close();onStop?.();};
- function close(){if(closed)return;closed=true;revision++;controller?.abort();if(watch!==null)navigator.geolocation.clearWatch(watch);if(voice)window.speechSynthesis?.cancel();map.remove();panel.remove();}
+ function close(){if(closed)return;closed=true;revision++;controller?.abort();if(watch!==null)navigator.geolocation.clearWatch(watch);if(voice)window.speechSynthesis?.cancel();clearInterval(nightTimer);document.removeEventListener('visibilitychange',visibility);if(lock)void lock.release().catch(()=>{});map.remove();panel.remove();}
  render();watch=navigator.geolocation.watchPosition(position,()=>{if(!closed)q('[data-instruction]').textContent='GPS no disponible. Revisá permisos y ubicación.';},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
- return {close,update(current){if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest};
+ return {close,update(current){if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest,fix:()=>latest?{point:latest,at:lastFixAt,accuracy}:null,stage:()=>stage};
 }
