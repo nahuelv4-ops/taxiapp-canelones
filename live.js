@@ -1,0 +1,228 @@
+const el = id => document.getElementById(id);
+const isDriver = Boolean(el('login'));
+const say = message => { el('feedback').textContent = message; };
+const steps = {Aceptado:'En camino','En camino':'En puerta','En puerta':'En curso','En curso':'Finalizado'};
+let watch = null, sharing = null;
+
+function stopGPS() {
+ if (watch !== null) navigator.geolocation.clearWatch(watch);
+ watch = null;
+ sharing = null;
+}
+window.addEventListener('pagehide', stopGPS);
+const registration = navigator.serviceWorker?.register('./sw.js').catch(() => null);
+el('alerts').onclick = async () => {
+ if (!registration || !window.Notification) return say('Este navegador admite avisos dentro de la app.');
+ const permission = await Notification.requestPermission();
+ say(permission === 'granted' ? 'Avisos activados mientras la app esté en ejecución.' : 'Los cambios se mostrarán en la app.');
+};
+async function alertChange(message) {
+ say(message);
+ if (window.Notification?.permission === 'granted') {
+  const worker = await registration;
+  await worker?.showNotification('TaxiApp Canelones', {body:message,icon:'./icon192.png'}).catch(() => {});
+ }
+}
+function button(parent, label, action) {
+ const b = document.createElement('button');
+ b.textContent = label;
+ b.onclick = async () => {
+  b.disabled = true;
+  try { await action(); } catch { say('No se pudo confirmar el cambio. Revisá la conexión y el estado de la reserva.'); }
+  finally { b.disabled = false; }
+ };
+ parent.append(b);
+}
+function mapLink(card, label, point) {
+ if (!point) return;
+ const link = document.createElement('a');
+ link.textContent = label;
+ link.href = 'https://www.google.com/maps/search/?api=1&query=' + point.latitude + ',' + point.longitude;
+ link.target = '_blank';
+ link.rel = 'noopener noreferrer';
+ card.append(link, document.createElement('br'));
+}
+async function start() {
+ const response = await fetch('./__/firebase/init.json',{cache:'no-store'});
+ if (!response.ok) throw Error();
+ const config = await response.json();
+ const sdk = 'https://www.gstatic.com/firebasejs/10.14.1/';
+ const [appSDK, authSDK, dbSDK] = await Promise.all(['app','auth','firestore'].map(name => import(sdk+'firebase-'+name+'.js')));
+ const app = appSDK.initializeApp(config, isDriver ? 'conductor' : 'pasajero');
+ const auth = authSDK.getAuth(app), db = dbSDK.getFirestore(app);
+ const {doc, collection, query, where, onSnapshot, setDoc, getDocFromServer, updateDoc, runTransaction, GeoPoint, serverTimestamp} = dbSDK;
+ const service = doc(db,'service','taxi');
+ let listeners = [], generation = 0;
+ function disconnect() {
+  generation++;
+  listeners.forEach(off => off());
+  listeners = [];
+  stopGPS();
+  el('rides').replaceChildren();
+  if (isDriver) el('panel').hidden = true;
+  else el('reserve').disabled = true;
+ }
+ async function transition(ref, next) {
+  await runTransaction(db, async tx => {
+   const ride = (await tx.get(ref)).data();
+   const taxi = (await tx.get(service)).data();
+   if (next === 'Aceptado') {
+    if (taxi?.mode !== 'Libre' || ride.state !== 'Pendiente') throw Error();
+    tx.set(service,{mode:'Ocupado',trip:ref.id});
+   } else if (['Finalizado','Cancelado'].includes(next)) {
+    if (taxi?.trip !== ref.id) throw Error();
+    tx.set(service,{mode:'Libre',trip:null});
+   }
+   tx.update(ref, {state:next, ...(!steps[next] ? {driverGPS:null,eta:null} : {})});
+  });
+ }
+ function shareGPS(ref, pickup) {
+  stopGPS();
+  if (!navigator.geolocation) return say('GPS no disponible.');
+  sharing = ref.id;
+  let last = 0, busy = false;
+  watch = navigator.geolocation.watchPosition(async pos => {
+   if (sharing !== ref.id || busy || Date.now()-last < 30000) return;
+   busy = true; last = Date.now();
+   const gps = new GeoPoint(pos.coords.latitude,pos.coords.longitude);
+   try {
+    await updateDoc(ref,{driverGPS:gps,eta:null});
+    if (pickup) {
+     const coords = [gps,pickup].map(p => p.longitude+','+p.latitude).join(';');
+     const res = await fetch('https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=false',{signal:AbortSignal.timeout(8000)});
+     const seconds = (await res.json()).routes?.[0]?.duration;
+     if (sharing === ref.id && Number.isFinite(seconds)) await updateDoc(ref,{eta:Math.ceil(seconds/60)});
+    }
+   } catch {say('Ubicación o estimación de llegada sin actualizar.');}
+   finally {busy = false;}
+  }, () => {stopGPS();say('El teléfono no pudo compartir la ubicación.');}, {enableHighAccuracy:true,timeout:15000});
+  say('Compartiendo ubicación con el pasajero de este viaje.');
+ }
+ function showRides(snapshot) {
+  const list = el('rides');
+  list.replaceChildren();
+  const sorted = snapshot.docs.slice().sort((a,b) => (b.data().created?.seconds || 0)-(a.data().created?.seconds || 0));
+  if (!sorted.length) list.textContent = 'Todavía no hay reservas.';
+  for (const item of sorted) {
+   const ride = item.data(), card = document.createElement('article');
+   const title = document.createElement('h3'), body = document.createElement('pre');
+   title.textContent = ride.state + (ride.created ? ' · '+ride.created.toDate().toLocaleString('es-UY',{timeZone:'America/Montevideo'}) : '');
+   body.textContent = ride.summary;
+   card.append(title,body);
+   mapLink(card,'Ver recogida en el mapa',ride.pickup);
+   if (steps[ride.state]) {
+    mapLink(card,'Ver última ubicación del taxi',ride.driverGPS);
+    const eta = document.createElement('p');
+    eta.textContent = ride.eta == null ? 'Llegada por confirmar' : 'Llegada estimada: '+ride.eta+' min desde la última actualización.';
+    card.append(eta);
+   }
+   if (isDriver && ride.state === 'Pendiente') {
+    for (const [label,next] of [['Aceptar','Aceptado'],['Rechazar','Rechazado']]) button(card,label,() => transition(item.ref,next));
+   }
+   if (isDriver && steps[ride.state]) {
+    button(card,steps[ride.state],() => transition(item.ref,steps[ride.state]));
+    button(card,'Cancelar viaje',() => transition(item.ref,'Cancelado'));
+    button(card,'Compartir GPS y calcular llegada por OSRM',() => shareGPS(item.ref,ride.pickup));
+    button(card,'Detener GPS',async () => {stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
+   }
+   list.append(card);
+  }
+  if (sharing && !sorted.some(item => item.id === sharing && steps[item.data().state])) stopGPS();
+ }
+ function connect(user) {
+  const tokenRef = doc(db,'devices',user.uid);
+  el('alerts').onclick = async () => {
+   try {
+    if (!window.Notification || !registration) return say('Este navegador solo admite avisos dentro de la app.');
+    if (await Notification.requestPermission() !== 'granted') return say('Avisos disponibles dentro de la app.');
+    const settings = (await getDocFromServer(doc(db,'settings','push'))).data();
+    if (!settings?.vapidKey) return say('Avisos activados con la app abierta. Falta configurar el envío en segundo plano.');
+    const messaging = await import(sdk+'firebase-messaging.js');
+    const token = await messaging.getToken(messaging.getMessaging(app),{vapidKey:settings.vapidKey,serviceWorkerRegistration:await navigator.serviceWorker.ready});
+    await setDoc(tokenRef,{token});
+    say('Este dispositivo quedó registrado para recibir avisos.');
+   } catch {say('No se pudo registrar el dispositivo para avisos en segundo plano.');}
+  };
+  const rides = collection(db,'rides');
+  let previous = null;
+  const failure = () => {disconnect();say('Central desconectada. Revisá el acceso o usá WhatsApp.');};
+  listeners.push(onSnapshot(service, snap => {
+   const value = snap.data();
+   if (isDriver) {
+    el('availability').value = value?.mode || 'Fuera de servicio';
+    el('availability').disabled = Boolean(value?.trip);
+   } else el('liveStatus').textContent = 'Taxi: '+(value?.mode || 'Fuera de servicio');
+  },failure));
+  listeners.push(onSnapshot(isDriver ? rides : query(rides,where('owner','==',user.uid)),snap => {
+   if (previous && !snap.metadata.hasPendingWrites) {
+    for (const item of snap.docChanges()) {
+     const state = item.doc.data().state, old = previous.get(item.doc.id);
+     if (isDriver && item.type === 'added') alertChange('Nueva reserva en la central.');
+     if (!isDriver && old && old !== state) alertChange('Tu reserva: '+state+'.');
+    }
+   }
+   previous = new Map(snap.docs.map(item => [item.id,item.data().state]));
+   showRides(snap);
+  },failure));
+  if (isDriver) {
+   el('panel').hidden = false;
+   el('availability').onchange = async event => {
+    const mode = event.target.value;
+    try {await runTransaction(db,async tx => {
+     if ((await tx.get(service)).data()?.trip) throw Error();
+     tx.set(service,{mode,trip:null});
+    });} catch {say('No se pudo actualizar la disponibilidad.');}
+   };
+  } else {
+   let pending = false, submitted = null;
+   el('reserve').disabled = false;
+   el('reserve').onclick = async () => {
+    const summary = el('message').textContent;
+    if (pending || el('review').hidden || !summary) return;
+    if (submitted === summary) return say('Esta solicitud ya se envió. Revisá Mis reservas.');
+    pending = true; el('reserve').disabled = true;
+    say('Enviando la reserva…');
+    try {
+     const pickup = points.origin ? new GeoPoint(...points.origin) : null;
+     await setDoc(doc(rides),{owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null});
+     submitted = summary; el('review').hidden = true;
+     say('Reserva recibida. Esperando respuesta del conductor.');
+     el('feedback').scrollIntoView({block:'center'});
+    } catch {say('Falló el envío a la central. Podés usar WhatsApp.');}
+    finally {pending = false;el('reserve').disabled = false;}
+   };
+   el('order').addEventListener('input',() => {submitted = null;});
+  }
+ }
+ if (isDriver) {
+  await authSDK.setPersistence(auth,authSDK.browserSessionPersistence);
+  el('login').onsubmit = async event => {
+   event.preventDefault();
+   try {await authSDK.signInWithEmailAndPassword(auth,el('email').value,el('password').value);}
+   catch {say('No se pudo iniciar sesión. Revisá tus datos.');}
+   el('password').value = '';
+  };
+  el('logout').onclick = async () => {
+   try {await dbSDK.deleteDoc(doc(db,'devices',auth.currentUser.uid));}
+   finally {await authSDK.signOut(auth);}
+  };
+ } else {
+  await auth.authStateReady();
+  if (!auth.currentUser) await authSDK.signInAnonymously(auth);
+ }
+ authSDK.onAuthStateChanged(auth,async user => {
+  disconnect();const version = generation;
+  if (isDriver) el('login').hidden = false;
+  if (!user) return say('Ingresá con la cuenta autorizada.');
+  try {
+   if (isDriver) await getDocFromServer(doc(db,'private','operator'));
+   if (version !== generation) return;
+   if (isDriver) el('login').hidden = true;
+   connect(user);say(isDriver ? 'Central conectada.' : 'Reservas privadas de este navegador.');
+  } catch {say('Esta cuenta no tiene acceso a la central.');}
+ });
+}
+start().catch(() => {
+ say('Central sin conexión. Podés solicitar el taxi por WhatsApp.');
+ if (isDriver) el('login').onsubmit = event => {event.preventDefault();say('La central no está disponible.');};
+});

@@ -1,0 +1,55 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed() { return request.auth != null; }
+  function driver() {
+   return signed() && get(/databases/$(database)/documents/private/operator).data.uid == request.auth.uid;
+  }
+  function point(p) {
+   return p == null || (p is latlng);
+  }
+  function shortText(s, n) { return s is string && s.size() <= n; }
+  function active(s) { return s in ['Aceptado','En camino','En puerta','En curso']; }
+  match /settings/push { allow get: if signed(); }
+  match /devices/{uid} {
+   allow create, update: if signed() && request.auth.uid == uid
+    && request.resource.data.keys().hasOnly(['token'])
+    && shortText(request.resource.data.token,4096);
+   allow delete: if signed() && request.auth.uid == uid;
+  }
+  match /private/operator { allow get: if driver(); }
+  match /service/taxi {
+   allow get: if signed();
+   allow create, update: if driver()
+    && request.resource.data.keys().hasOnly(['mode','trip'])
+    && ((request.resource.data.trip == null && request.resource.data.mode in ['Libre','Ocupado','Fuera de servicio']
+      && (resource == null || resource.data.trip == null || !active(getAfter(/databases/$(database)/documents/rides/$(resource.data.trip)).data.state)))
+     || (request.resource.data.trip is string && request.resource.data.mode == 'Ocupado'
+      && (resource == null || resource.data.trip == null || resource.data.trip == request.resource.data.trip)
+      && active(getAfter(/databases/$(database)/documents/rides/$(request.resource.data.trip)).data.state)));
+  }
+  match /rides/{id} {
+   allow read: if signed() && (resource.data.owner == request.auth.uid || driver());
+   allow create: if signed() && request.resource.data.owner == request.auth.uid
+    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta'])
+    && request.resource.data.created == request.time && request.resource.data.state == 'Pendiente'
+    && shortText(request.resource.data.summary, 2200) && point(request.resource.data.pickup)
+    && request.resource.data.driverGPS == null && request.resource.data.eta == null;
+   allow update: if driver()
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','driverGPS','eta'])
+    && point(request.resource.data.driverGPS)
+    && (request.resource.data.eta == null || (request.resource.data.eta is int && request.resource.data.eta >= 0 && request.resource.data.eta <= 1440))
+    && ((resource.data.state == 'Pendiente' && request.resource.data.state in ['Aceptado','Rechazado'])
+     || (active(resource.data.state) && (request.resource.data.state == resource.data.state
+       || request.resource.data.state == 'Cancelado'
+       || (resource.data.state == 'Aceptado' && request.resource.data.state == 'En camino')
+       || (resource.data.state == 'En camino' && request.resource.data.state == 'En puerta')
+       || (resource.data.state == 'En puerta' && request.resource.data.state == 'En curso')
+       || (resource.data.state == 'En curso' && request.resource.data.state == 'Finalizado'))))
+    && (active(request.resource.data.state)
+     ? getAfter(/databases/$(database)/documents/service/taxi).data.trip == id
+     : (request.resource.data.driverGPS == null && request.resource.data.eta == null
+       && (resource.data.state == 'Pendiente' || getAfter(/databases/$(database)/documents/service/taxi).data.trip != id)));
+  }
+ }
+}
