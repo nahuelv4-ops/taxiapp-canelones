@@ -217,6 +217,14 @@ async function start() {
    if(isDriver && ride.phone && referencePhone(ride.phone)){
     const call=document.createElement('a');call.href='tel:'+ride.phone;call.textContent='Llamar al pasajero · '+ride.phone;card.append(call);
    }
+   if(ride.paymentMethod==='OCA Blue' && ride.transfer){
+    const info=document.createElement('p');
+    info.textContent='Transferencia OCA Blue en pesos · '+ride.transfer.holder+' · Cuenta '+ride.transfer.account+' · Referencia '+item.id;
+    card.append(info);button(card,'Copiar número de cuenta',()=>navigator.clipboard.writeText(ride.transfer.account));
+   }
+   if(ride.paymentMethod==='Handy Tap'){
+    const info=document.createElement('p');info.textContent='Handy Tap · pago presencial en el taxi.';card.append(info);
+   }
    if(ride.payOnline){
     const note=document.createElement('p'),pay=ride.checkout;
     const ready=checkoutLink(pay?.url);
@@ -230,6 +238,12 @@ async function start() {
     }else if(!terminal && pay && pay.expires<=Date.now())note.textContent='El enlace de pago venció. Consultá con el conductor antes de volver a pagar.';
     else note.textContent=terminal?'Forma de pago solicitada: Mercado Pago.':'Pago solicitado. Estamos preparando el enlace de Mercado Pago.';
     card.append(note);
+    if(isDriver && ride.paymentResult?.status==='approved'){
+     button(card,'Ver neto del cobro',async()=>{
+      const data=(await getDocFromServer(doc(db,'settlements',item.id))).data();
+      note.textContent=data?.net!=null?'Cobro '+fareText(data.gross)+' · Descuentos totales '+fareText(data.gross-data.net)+' · Neto '+fareText(data.net):'Neto pendiente de confirmar en Mercado Pago.';
+     });
+    }
    }
    button(card,'Ver recorrido en el mapa',()=>tripMap(item.ref,ride));
    if (steps[ride.state]) {
@@ -264,6 +278,29 @@ async function start() {
     await setDoc(tokenRef,{token});
     say('Este dispositivo quedó registrado para recibir avisos.');
    } catch {say('No se pudo registrar el dispositivo para avisos en segundo plano.');}
+  };
+  let collectionSettings={};
+  const configRef=doc(db,'settings','collection');
+  listeners.push(onSnapshot(configRef,snap=>{
+   collectionSettings=snap.data()||{};
+   if(isDriver){
+    el('ocaHolder').value=collectionSettings.holder||'';el('ocaNumber').value=collectionSettings.account||'';
+    el('ocaEnabled').checked=collectionSettings.oca===true;el('handyEnabled').checked=collectionSettings.handy===true;
+   }else{
+    el('ocaOption').hidden=!collectionSettings.oca;el('handyOption').hidden=!collectionSettings.handy;
+    if(el('payment').selectedOptions[0]?.hidden){el('payment').value='Efectivo';hideReview();}
+   }
+  },()=>say('Configuración de cobros no disponible.')));
+  if(isDriver)el('collectionSettings').onsubmit=async event=>{
+   event.preventDefault();
+   const oca=el('ocaEnabled').checked,handy=el('handyEnabled').checked;
+   const holder=oca?el('ocaHolder').value.trim():'',account=oca?el('ocaNumber').value.replace(/[ -]/g,''):'';
+   if(oca && (!holder || !/^[0-9]{4,30}$/.test(account)))return say('Revisá el titular y el número de cuenta en pesos.');
+   try{await setDoc(configRef,{holder,account,oca,handy});say('Medios de cobro guardados.');}catch{say('No se pudieron guardar los datos de cobro.');}
+  };
+  else el('payment').onchange=()=>{
+   const method=el('payment').value;
+   el('payNote').textContent=method==='OCA Blue'?'Al reservar verás el titular y el número de cuenta para transferir desde tu banco.':method==='Handy Tap'?'Pagás en el taxi acercando tu tarjeta o celular al dispositivo del conductor.':method==='Mercado Pago'?'Al reservar podrás abrir el cobro seguro por el importe estimado en pesos.':'';
   };
   let hasHistory=false, historyReady=false;
   if(!isDriver)listeners.push(onSnapshot(doc(db,'settings','payments'),snap=>{
@@ -325,6 +362,10 @@ async function start() {
      const trip={start:pickup,end:points.dest?new GeoPoint(...points.dest):null,meters:meters||0,rate:rate||'day',cents};
      const record={trip,owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null};
      if(el('payment').value==='Mercado Pago')record.payOnline=true;
+     if(el('payment').value==='OCA Blue' && collectionSettings.oca){
+      record.paymentMethod='OCA Blue';record.transfer={holder:collectionSettings.holder,account:collectionSettings.account};
+     }
+     if(el('payment').value==='Handy Tap' && collectionSettings.handy)record.paymentMethod='Handy Tap';
      if(guest){
       const ref=doc(rides,'guest_'+user.uid),batch=dbSDK.writeBatch(db);
       batch.set(ref,{...record,phone});batch.set(doc(db,'guestPhones',phone),{ride:ref.id});

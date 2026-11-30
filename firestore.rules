@@ -34,6 +34,14 @@ service cloud.firestore {
     && t.rate in ['day','night'] && (t.cents == null || (t.cents is int && t.cents > 0 && t.cents <= 100000000));
   }
   function guest() { return request.auth.token.firebase.sign_in_provider == 'anonymous'; }
+  match /settings/collection {
+   allow get: if signed();
+   allow write: if driver() && request.resource.data.keys().hasOnly(['holder','account','oca','handy'])
+    && shortText(request.resource.data.holder,80) && shortText(request.resource.data.account,30)
+    && request.resource.data.oca is bool && request.resource.data.handy is bool
+    && (!request.resource.data.oca || (request.resource.data.holder.size()>0 && request.resource.data.account.matches('[0-9]{4,30}')));
+  }
+  match /settlements/{id} { allow get: if driver(); }
   match /settings/payments { allow get: if signed(); }
   match /guestPhones/{phone} {
    allow create: if signed() && guest() && phone.matches('[+][1-9][0-9]{7,14}')
@@ -45,7 +53,9 @@ service cloud.firestore {
   match /rides/{id} {
    allow read: if signed() && (resource.data.owner == request.auth.uid || driver());
    allow create: if signed() && request.resource.data.owner == request.auth.uid
-    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip','phone','payOnline'])
+    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip','phone','payOnline','paymentMethod','transfer'])
+    && (!('paymentMethod' in request.resource.data) || request.resource.data.paymentMethod in ['OCA Blue','Handy Tap'])
+    && (!('transfer' in request.resource.data) || (request.resource.data.paymentMethod=='OCA Blue' && request.resource.data.transfer.keys().hasOnly(['holder','account']) && request.resource.data.transfer.account==get(/databases/$(database)/documents/settings/collection).data.account && request.resource.data.transfer.holder==get(/databases/$(database)/documents/settings/collection).data.holder && get(/databases/$(database)/documents/settings/collection).data.oca==true))
     && (!('payOnline' in request.resource.data) || (request.resource.data.payOnline == true && get(/databases/$(database)/documents/settings/payments).data.enabled == true && get(/databases/$(database)/documents/settings/payments).data.heartbeat > request.time.toMillis()-180000))
     && (!guest() || (id == 'guest_' + request.auth.uid && request.resource.data.phone.matches('[+][1-9][0-9]{7,14}')
       && !exists(/databases/$(database)/documents/guestPhones/$(request.resource.data.phone))

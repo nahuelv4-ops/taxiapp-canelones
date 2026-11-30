@@ -24,7 +24,14 @@ async function processRide(ref){
  if(ride.checkout){
   const found=await mercado('/v1/payments/search?external_reference='+encodeURIComponent(external)+'&status=approved');
   const payment=found.results?.find(p=>p.status==='approved' && p.external_reference===external && p.currency_id==='UYU' && String(p.collector_id)===String(account.id) && Math.round(p.transaction_amount*100)===ride.checkout.cents);
-  if(payment)await ref.update({paymentResult:{status:'approved',cents:ride.checkout.cents,id:String(payment.id)}});
+  if(payment){
+   const full=await mercado('/v1/payments/'+encodeURIComponent(payment.id));
+   if(full.status!=='approved'||String(full.collector_id)!==String(account.id)||full.external_reference!==external||full.currency_id!=='UYU'||Math.round(full.transaction_amount*100)!==ride.checkout.cents)return;
+   const net=full.transaction_details?.net_received_amount, batch=db.batch();
+   batch.set(db.doc('settlements/'+ref.id),{gross:ride.checkout.cents,net:Number.isFinite(net)?Math.round(net*100):null});
+   batch.update(ref,{paymentResult:{status:'approved',cents:ride.checkout.cents,id:String(payment.id)}});
+   await batch.commit();
+  }
   return;
  }
  if(['Finalizado','Cancelado','Rechazado'].includes(ride.state))return;
