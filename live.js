@@ -132,8 +132,8 @@ async function start() {
    return {...ride,state:next};
   });
   if(next==='Aceptado'&&isDriver){finishedAt=null;pausedNav=null;if(navId!==ref.id)store('active',{id:ref.id,state:result.state,stage:1});startNavigation(ref,result,voiceEnabled);}
-  if(next==='Finalizado'&&isDriver){finishedAt=navigation?.location()||point(result.driverGPS)||point(result.trip?.end);store('active',null);closeNavigation();stopGPS();if(lastRides)showRides(lastRides);}
-  if(next==='Cancelado'){store('active',null);if(navId===ref.id){closeNavigation();stopGPS();}}
+  if(next==='Finalizado'&&isDriver){pausedNav=ref.id;finishedAt=navigation?.location()||point(result.driverGPS)||point(result.trip?.end);store('active',null);closeNavigation();stopGPS();if(lastRides)showRides(lastRides);}
+  if(next==='Cancelado'){pausedNav=ref.id;store('active',null);if(navId===ref.id){closeNavigation();stopGPS();}}
   return result;
  }
  function acceptRide(ref,ride){const when=scheduledAt(ride);if(when!==null&&when>Date.now()+15*60000&&!window.confirm('Esta reserva es para más tarde. Aceptarla ahora ocupa el taxi. ¿Continuar?'))return;const voice=initialVoice();return transition(ref,'Aceptado',null,voice);}
