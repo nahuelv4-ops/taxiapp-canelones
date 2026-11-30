@@ -43,6 +43,31 @@ function referencePhone(raw) {
 function checkoutLink(raw) {
  try { const u=new URL(raw);return u.origin==='https://www.mercadopago.com.uy' && u.pathname.startsWith('/checkout/') ? u.href:null; } catch {return null;}
 }
+function transferNotice(ride,id,online,driver){
+ if(ride.paymentMethod!=='OCA Blue'||!ride.transfer)return null;
+ const notice=document.createElement('aside'),heading=document.createElement('strong'),detail=document.createElement('p');
+ const active=Object.hasOwn(steps,ride.state);
+ const cents=ride.trip?.cents;
+ const ready=active && online && Number.isSafeInteger(cents) && cents>0;
+ if(ready){
+  heading.textContent=driver?'Transferencia solicitada al pasajero':'Reserva confirmada · Transferencia OCA Blue';
+  detail.textContent='Importe estimado: '+fareText(cents)+' · Titular: '+ride.transfer.holder+' · Cuenta en pesos: '+ride.transfer.account+' · Referencia: '+id;
+ }else if(ride.state==='Pendiente'){
+  heading.textContent='Transferencia al confirmar el conductor';
+  detail.textContent='Esperá la aceptación del viaje antes de transferir.';
+ }else if(active){
+  heading.textContent='Reserva aceptada';
+  detail.textContent=online?'Esperá a que el conductor confirme el importe antes de transferir.':'Reconectá la app para verificar el estado antes de transferir.';
+ }else return null;
+ notice.append(heading,detail);
+ if(ready && !driver){
+  button(notice,'Copiar número de cuenta',()=>navigator.clipboard.writeText(ride.transfer.account));
+  const help=document.createElement('small');
+  help.textContent='Hacé la transferencia desde tu banco. Si ya transferiste por esta reserva, conservá el comprobante.';
+  notice.append(help);
+ }
+ return notice;
+}
 async function start() {
  const response = await fetch('./__/firebase/init.json',{cache:'no-store'});
  if (!response.ok) throw Error();
@@ -217,10 +242,10 @@ async function start() {
    if(isDriver && ride.phone && referencePhone(ride.phone)){
     const call=document.createElement('a');call.href='tel:'+ride.phone;call.textContent='Llamar al pasajero · '+ride.phone;card.append(call);
    }
-   if(ride.paymentMethod==='OCA Blue' && ride.transfer){
-    const info=document.createElement('p');
-    info.textContent='Transferencia OCA Blue en pesos · '+ride.transfer.holder+' · Cuenta '+ride.transfer.account+' · Referencia '+item.id;
-    card.append(info);button(card,'Copiar número de cuenta',()=>navigator.clipboard.writeText(ride.transfer.account));
+   const notice=transferNotice(ride,item.id,!snapshot.metadata.fromCache&&!item.metadata.hasPendingWrites,isDriver);
+   if(notice){
+    if(!isDriver && Object.hasOwn(steps,ride.state))list.append(notice);
+    else card.append(notice);
    }
    if(ride.paymentMethod==='Handy Tap'){
     const info=document.createElement('p');info.textContent='Handy Tap · pago presencial en el taxi.';card.append(info);
@@ -287,6 +312,8 @@ async function start() {
     el('ocaHolder').value=collectionSettings.holder||'';el('ocaNumber').value=collectionSettings.account||'';
     el('ocaEnabled').checked=collectionSettings.oca===true;el('handyEnabled').checked=collectionSettings.handy===true;
    }else{
+    const genericTransfer=Array.from(el('payment').options).find(option=>option.value==='Transferencia');
+    if(genericTransfer)genericTransfer.hidden=true;
     el('ocaOption').hidden=!collectionSettings.oca;el('handyOption').hidden=!collectionSettings.handy;
     if(el('payment').selectedOptions[0]?.hidden){el('payment').value='Efectivo';hideReview();}
    }
@@ -300,7 +327,7 @@ async function start() {
   };
   else el('payment').onchange=()=>{
    const method=el('payment').value;
-   el('payNote').textContent=method==='OCA Blue'?'Al reservar verás el titular y el número de cuenta para transferir desde tu banco.':method==='Handy Tap'?'Pagás en el taxi acercando tu tarjeta o celular al dispositivo del conductor.':method==='Mercado Pago'?'Al reservar podrás abrir el cobro seguro por el importe estimado en pesos.':'';
+   el('payNote').textContent=method==='OCA Blue'?'Cuando el conductor acepte el viaje, verás el importe y la cuenta OCA Blue en Mis reservas.':method==='Handy Tap'?'Pagás en el taxi acercando tu tarjeta o celular al dispositivo del conductor.':method==='Mercado Pago'?'Al reservar podrás abrir el cobro seguro por el importe estimado en pesos.':'';
   };
   let hasHistory=false, historyReady=false;
   if(!isDriver)listeners.push(onSnapshot(doc(db,'settings','payments'),snap=>{
@@ -319,12 +346,12 @@ async function start() {
     el('availability').disabled = Boolean(value?.trip);
    } else el('liveStatus').textContent = 'Taxi: '+(value?.mode || 'Fuera de servicio');
   },failure));
-  listeners.push(onSnapshot(isDriver ? rides : query(rides,where('owner','==',user.uid)),snap => {
+  listeners.push(onSnapshot(isDriver ? rides : query(rides,where('owner','==',user.uid)),{includeMetadataChanges:true},snap => {
    if (previous && !snap.metadata.hasPendingWrites) {
     for (const item of snap.docChanges()) {
      const state = item.doc.data().state, old = previous.get(item.doc.id);
      if (isDriver && item.type === 'added') alertChange('Nueva reserva en la central.');
-     if (!isDriver && old && old !== state) alertChange('Tu reserva: '+state+'.');
+     if (!isDriver && old && old !== state) alertChange(state==='Aceptado' && item.doc.data().paymentMethod==='OCA Blue'?'Reserva confirmada. Revisá la transferencia OCA Blue en Mis reservas.':'Tu reserva: '+state+'.');
     }
    }
    hasHistory=!snap.empty;historyReady=true;
@@ -362,7 +389,8 @@ async function start() {
      const trip={start:pickup,end:points.dest?new GeoPoint(...points.dest):null,meters:meters||0,rate:rate||'day',cents};
      const record={trip,owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null};
      if(el('payment').value==='Mercado Pago')record.payOnline=true;
-     if(el('payment').value==='OCA Blue' && collectionSettings.oca){
+     if(el('payment').value==='OCA Blue'){
+      if(!collectionSettings.oca || !collectionSettings.account || !collectionSettings.holder)throw Error('Transferencia no disponible');
       record.paymentMethod='OCA Blue';record.transfer={holder:collectionSettings.holder,account:collectionSettings.account};
      }
      if(el('payment').value==='Handy Tap' && collectionSettings.handy)record.paymentMethod='Handy Tap';
