@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#202629"><link rel="manifest" href="conductor.webmanifest"><title>Central privada · TaxiApp</title>
 <style>body{font:17px/1.5 system-ui;background:#171d20;color:white;max-width:760px;margin:auto;padding:18px}button,input,select{font:inherit;padding:10px;margin:5px;max-width:100%;box-sizing:border-box;border-radius:8px}button{background:#ffd34c;color:#191919;border:0;cursor:pointer}section,article{background:#293034;padding:16px;border-radius:12px;margin:12px 0}article{border:1px solid #526166}a{color:#ffd34c}pre{white-space:pre-wrap;font:inherit}label{display:block}</style></head><body>
-<h1>Central privada de reservas</h1><form id="login"><label>Correo del conductor <input type="email" id="email" autocomplete="username" required></label><label>Contraseña <input type="password" id="password" autocomplete="current-password" required></label><button>Ingresar</button></form>
-<p id="feedback" role="status">Conectando con la central…</p>
+<h1>Central privada de reservas</h1><form id="login"><label>Correo del conductor <input type="email" id="email" autocomplete="username" required></label><label>Contraseña <input type="password" id="password" autocomplete="current-password" required></label><button>Ingresar</button><button type="button" id="resetKey">Recuperar contraseña</button></form>
+<div id="verifyBox" hidden><button id="verifyEmail">Enviar correo de verificación</button><button id="recheck">Ya verifiqué mi correo</button></div><p id="feedback" role="status">Conectando con la central…</p>
 <section id="panel" hidden><button id="logout">Cerrar sesión</button><button id="alerts">Activar avisos</button>
 <label>Disponibilidad <select id="availability"><option>Fuera de servicio</option><option>Libre</option><option>Ocupado</option></select></label>
 <h2>Reservas e historial</h2><div id="rides"></div></section><script type="module" src="./live.js"></script></body></html>
