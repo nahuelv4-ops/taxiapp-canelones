@@ -1,4 +1,4 @@
-const cacheName = 'taxiapp-shell-v4';
+const cacheName = 'taxiapp-shell-v5';
 const shell = ['./','./index.html','./pasajeros.html','./conductor.html','./manifest.webmanifest','./conductor.webmanifest','./icon192.png','./icon512.png','./live.js','./trip.js','./rides.css'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell))));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('taxiapp-') && key !== cacheName).map(key => caches.delete(key))))));
