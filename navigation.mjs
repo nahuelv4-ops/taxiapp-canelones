@@ -46,13 +46,14 @@ export function createNavigator({ride,onPosition,onBoard,onStop}){
  L.marker(pickup).bindTooltip('Recogida').addTo(map);L.marker(destination).bindTooltip('Destino').addTo(map);
  L.circle(pickup,{radius:35,color:'#2563EB',fillOpacity:.08}).addTo(map);
  const marker=L.circleMarker(pickup,{radius:9,color:'#222',fillColor:'#ffd34c',fillOpacity:1}).addTo(map);
- let stage=ride.state==='En curso'?2:1,closed=false,voice=false,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
+ let stage=ride.state==='En curso'?2:1,closed=false,voice=false,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,initial1=null,initial2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
  const speak=text=>{if(!voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(text);u.lang='es-UY';const voices=speechSynthesis.getVoices();const v=voices.find(v=>v.lang==='es-UY')||voices.find(v=>v.lang.startsWith('es'));if(v){u.voice=v;u.lang=v.lang;}speechSynthesis.cancel();speechSynthesis.speak(u);};
  const summary=r=>r?(r.distance/1000).toFixed(1)+' km · '+Math.ceil(r.duration/60)+' min':'Calculando…';
  function render(){
   q('[data-stage]').textContent=stage===1?'Etapa 1 · hacia el pasajero':confirmed?'Etapa 2 · hacia el destino':'En zona de recogida · confirmá pasajero a bordo';
   q('[data-board]').hidden=confirmed;q('[data-board]').disabled=boarding;
-  q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada':summary(r1))+' | Verde · destino: '+summary(r2)+' | Total '+(stage===2?'restante: '+summary(r2):r1&&r2?summary({distance:r1.distance+r2.distance,duration:r1.duration+r2.duration}):'Calculando…');
+  const a=stage===2?initial1:r1,b=stage===2?(initial2||r2):r2;
+  q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada · ':'')+(a?summary(a):stage===2?'Sin estimación previa':'Calculando…')+' | Verde · destino: '+summary(b)+' | Total de ambas etapas: '+(a&&b?summary({distance:a.distance+b.distance,duration:a.duration+b.duration}):'No disponible')+(stage===2?' | Ruta restante al destino: '+summary(r2):'');
  }
  async function route(a,b,signal){
   const base=window.TAXI_ROUTING_URL||'https://router.project-osrm.org/route/v1/driving/';
@@ -73,8 +74,8 @@ export function createNavigator({ride,onPosition,onBoard,onStop}){
   try{
    const [a,b]=currentStage===1?await Promise.all([route(from,pickup,request.signal),r2?Promise.resolve(r2):route(pickup,destination,request.signal)]):[null,await route(from,destination,request.signal)];
    if(closed||version!==revision||currentStage!==stage)return;
-   r1=a;r2=b;blue=line(blue,a,'#2563EB');green=line(green,b,'#16A34A');announced.clear();progress=0;off=0;
-   if(!framed){const points=[...a?.coords||[],...b.coords];map.fitBounds(L.latLngBounds(points),{padding:[20,20],maxZoom:16});framed=true;}
+   r1=a;r2=b;if(currentStage===1){initial1=a;initial2=b;}blue=line(blue,a,'#2563EB');green=line(green,b,'#16A34A');announced.clear();progress=0;off=0;
+   if(!framed){const points=[...(a?.coords||[]),...b.coords];map.fitBounds(L.latLngBounds(points),{padding:[20,20],maxZoom:16});framed=true;}
    q('[data-instruction]').textContent='Ruta actualizada.';render();
   }catch{if(!closed&&version===revision)q('[data-instruction]').textContent='No se pudo actualizar la ruta. Usá la señalización y reintentá con conexión.';}
   finally{clearTimeout(timer);busy=false;if(!closed&&currentStage!==stage)void refresh();}
