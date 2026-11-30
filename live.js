@@ -207,6 +207,41 @@ async function start() {
    finally {await authSDK.signOut(auth);}
   };
  } else {
+  function renderAccount(user) {
+   el('account').hidden = !user;
+   if (!user) return;
+   el('passAuth').hidden = !user.isAnonymous;
+   el('passExit').hidden = user.isAnonymous;
+   el('identity').textContent = user.isAnonymous ? 'Estás como invitado. Podés reservar ahora o guardar tu historial con una cuenta.' : user.email;
+  }
+  authSDK.onIdTokenChanged(auth, renderAccount);
+  el('passAuth').onsubmit = async event => {
+   event.preventDefault();
+   const buttons = [...el('passAuth').querySelectorAll('button')];
+   buttons.forEach(b => b.disabled = true);
+   const registering = event.submitter?.value !== 'login';
+   const email = el('passMail').value.trim(), password = el('passKey').value;
+   try {
+    if (registering) {
+     const credential = authSDK.EmailAuthProvider.credential(email,password);
+     await authSDK.linkWithCredential(auth.currentUser,credential);
+    } else {
+     await authSDK.signInWithEmailAndPassword(auth,email,password);
+    }
+    el('passAuth').reset();
+    renderAccount(auth.currentUser);
+    el('accountNote').textContent = registering ? 'Cuenta creada. Tus reservas están guardadas.' : 'Sesión iniciada.';
+   } catch (error) {
+    el('accountNote').textContent = error.code === 'auth/email-already-in-use' ? 'Este correo ya tiene una cuenta. Usá Ingresar a mi cuenta.' : 'No se pudo completar la operación. Revisá los datos y la conexión.';
+   } finally {buttons.forEach(b => b.disabled = false);}
+  };
+  el('passExit').onclick = async () => {
+   try {
+    await authSDK.signOut(auth);
+    el('accountNote').textContent = '';
+    await authSDK.signInAnonymously(auth);
+   } catch {say('Reabrí la aplicación para continuar como invitado.');}
+  };
   await auth.authStateReady();
   if (!auth.currentUser) await authSDK.signInAnonymously(auth);
  }
