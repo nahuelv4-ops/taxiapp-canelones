@@ -1,4 +1,5 @@
-import {createNavigator,nextBookings,point} from './navigation.mjs';
+import {createNavigator,nextBookings,point,initialVoice,validFix} from './navigation.mjs';
+import {closeForm,csv,whatsappLink,locationMessage} from './shift.mjs';
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
 const stateClass = state => ({Pendiente:'pending',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
@@ -95,7 +96,11 @@ async function start() {
  const service = doc(db,'service','taxi');
  let listeners = [], generation = 0;
  let taxiMode='Fuera de servicio', lastRides=null, queueOrder='time', queueOrigin=null, openTripMap=null;
- let navigation=null,navId=null,finishedAt=null;
+ let navigation=null,navId=null,finishedAt=null,serviceTrip=null,serverService=false,pausedNav=null;
+ const key=name=>'taxiapp:'+auth.currentUser?.uid+':'+name;
+ const load=name=>{try{return JSON.parse(localStorage.getItem(key(name)));}catch{return null;}};
+ const store=(name,v)=>{try{if(v===null)localStorage.removeItem(key(name));else localStorage.setItem(key(name),JSON.stringify(v));}catch{}};
+ const contact=(ride,kind,eta)=>{const phone=ride.phone&&referencePhone(ride.phone);if(!phone)return say('No hay número de WhatsApp registrado para este pasajero.');const msg=kind==='arrived'?'Ya estoy en la puerta aguardando.':'Hola, ya estoy en camino en el taxi.'+(Number.isFinite(eta)?' Llego en aproximadamente '+eta+' minutos.':' Te aviso al acercarme.');const url=whatsappLink(phone,msg);if(url)window.open(url,'_blank','noopener,noreferrer');};
  const closeNavigation=()=>{navigation?.close();navigation=null;navId=null;};
  window.addEventListener('pagehide',closeNavigation);
  const scheduledAt=ride=>{const m=ride.summary?.match(/^Reserva para (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \(Uruguay\)/);return m?Date.parse(m[1]+'T'+m[2]+'-03:00'):null;};
@@ -105,13 +110,13 @@ async function start() {
   generation++;
   listeners.forEach(off => off());
   listeners = [];
-  stopGPS();closeNavigation();finishedAt=null;
+  stopGPS();closeNavigation();finishedAt=null;serviceTrip=null;serverService=false;pausedNav=null;
   openTripMap?.close();lastRides=null;queueOrigin=null;taxiMode='Fuera de servicio';
   el('rides').replaceChildren();
-  if (isDriver) el('panel').hidden = true;
+  if (isDriver){el('panel').hidden = true;if(el('emergencyLink'))el('emergencyLink').hidden=true;}
   else el('reserve').disabled = true;
  }
- async function transition(ref, next) {
+ async function transition(ref, next, closure=null, voiceEnabled=false) {
   const result=await runTransaction(db, async tx => {
    const ride = (await tx.get(ref)).data();
    const taxi = (await tx.get(service)).data();
@@ -122,19 +127,22 @@ async function start() {
     if (taxi?.trip !== ref.id) throw Error();
     tx.set(service,{mode:'Libre',trip:null});
    }
+   if(next==='Finalizado'){if(!closure||ride.state!=='En curso')throw Error('Falta liquidación');tx.set(doc(db,'driverClosures',ref.id),{...closure,closedAt:serverTimestamp(),origin:ride.summary.split('\n').find(l=>l.startsWith('Recogida:'))?.slice(9).trim()||'',destination:ride.summary.split('\n').find(l=>l.startsWith('Destino:'))?.slice(8).trim()||''});}
    tx.update(ref, {state:next, ...(!steps[next] ? {driverGPS:null,eta:null} : {})});
    return {...ride,state:next};
   });
-  if(next==='Aceptado'&&isDriver){finishedAt=null;startNavigation(ref,result);}
-  if(next==='Finalizado'&&isDriver){finishedAt=point(result.trip?.end)||navigation?.location()||point(result.driverGPS);closeNavigation();stopGPS();if(lastRides)showRides(lastRides);}
-  if(next==='Cancelado'&&navId===ref.id){closeNavigation();stopGPS();}
+  if(next==='Aceptado'&&isDriver){finishedAt=null;pausedNav=null;store('active',{id:ref.id,stage:1});startNavigation(ref,result,voiceEnabled);}
+  if(next==='Finalizado'&&isDriver){finishedAt=navigation?.location()||point(result.driverGPS)||point(result.trip?.end);store('active',null);closeNavigation();stopGPS();if(lastRides)showRides(lastRides);}
+  if(next==='Cancelado'){store('active',null);if(navId===ref.id){closeNavigation();stopGPS();}}
   return result;
  }
- function startNavigation(ref,ride){
+ function acceptRide(ref,ride){const when=scheduledAt(ride);if(when!==null&&when>Date.now()+15*60000&&!window.confirm('Esta reserva es para más tarde. Aceptarla ahora ocupa el taxi. ¿Continuar?'))return;const voice=initialVoice();return transition(ref,'Aceptado',null,voice);}
+ function startNavigation(ref,ride,voiceEnabled=false){
   if(navId===ref.id&&navigation)return;
   closeNavigation();stopGPS();
   try{
-   navigation=createNavigator({ride,onPosition:async(p,eta)=>{if(navId===ref.id)await updateDoc(ref,{driverGPS:new GeoPoint(...p),eta});},
+   const saved=load('active');pausedNav=null;
+   navigation=createNavigator({ride,voiceEnabled,restoredStage:saved?.id===ref.id?saved.stage:1,onStage:stage=>store('active',{id:ref.id,stage}),onContact:(kind,eta)=>contact(ride,kind,eta),onPosition:async(p,eta)=>{if(navId===ref.id)await updateDoc(ref,{driverGPS:new GeoPoint(...p),eta});},
     onBoard:async()=>{
      // Preservar las transiciones permitidas por las reglas actuales.
      for(const [from,to] of [['Aceptado','En camino'],['En camino','En puerta'],['En puerta','En curso']]){
@@ -144,8 +152,8 @@ async function start() {
      }
      if((await getDocFromServer(ref)).data()?.state!=='En curso')throw Error('Estado inesperado');
     },
-    onStop:()=>{closeNavigation();void updateDoc(ref,{driverGPS:null,eta:null}).catch(()=>say('No se pudo actualizar el estado del GPS.'));}});
-   navId=ref.id;
+    onStop:()=>{pausedNav=ref.id;closeNavigation();void updateDoc(ref,{driverGPS:null,eta:null}).catch(()=>say('No se pudo actualizar el estado del GPS.'));}});
+   navId=ref.id;store('active',{id:ref.id,stage:navigation.stage()});
   }catch(error){say('No se pudo abrir GPS: '+error.message);}
  }
  function shareGPS(ref, pickup) {
@@ -154,7 +162,7 @@ async function start() {
   sharing = ref.id;
   let last = 0, busy = false;
   watch = navigator.geolocation.watchPosition(async pos => {
-   if (sharing !== ref.id || busy || Date.now()-last < 30000) return;
+   if (sharing !== ref.id || !validFix(pos.coords) || busy || Date.now()-last < 30000) return;
    busy = true; last = Date.now();
    const gps = new GeoPoint(pos.coords.latitude,pos.coords.longitude);
    try {
@@ -291,6 +299,7 @@ async function start() {
   });
   if(openTripMap){const current=snapshot.docs.find(d=>d.id===openTripMap.id);if(current)openTripMap.update(current.data());}
   if(navigation){const current=snapshot.docs.find(d=>d.id===navId)?.data();if(!current||!steps[current.state])closeNavigation();else navigation.update(current);}
+  if(isDriver&&serverService&&!snapshot.metadata.fromCache&&!snapshot.metadata.hasPendingWrites){const active=snapshot.docs.find(d=>d.id===serviceTrip&&steps[d.data().state]);if(active&&!navigation&&!sharing&&pausedNav!==active.id)startNavigation(active.ref,active.data());else if(!serviceTrip)store('active',null);}
   if(isDriver&&finishedAt&&taxiMode==='Libre'){
    const candidate=nextBookings(snapshot.docs,finishedAt,Date.now(),scheduledAt)[0];
    if(candidate){const card=document.createElement('aside');card.className='next-booking';const title=document.createElement('strong'),detail=document.createElement('p');
@@ -298,7 +307,7 @@ async function start() {
     const pickup=candidate.ride.summary.split('\n').find(l=>l.startsWith('Recogida:'))||'Recogida por confirmar';
     detail.textContent=pickup+' · '+new Date(candidate.when).toLocaleString('es-UY',{timeZone:'America/Montevideo'})+' · '+(candidate.meters/1000).toFixed(1)+' km en línea recta. Horario solicitado, no confirmado.';
     card.append(title,detail);
-    button(card,'Aceptar e iniciar GPS',()=>{if(candidate.when>Date.now()+15*60000&&!window.confirm('El horario solicitado es futuro. Aceptar ahora ocupará el taxi. ¿Continuar?'))return;return transition(candidate.doc.ref,'Aceptado');});
+    button(card,'Aceptar e iniciar GPS',()=>acceptRide(candidate.doc.ref,candidate.ride));
     list.append(card);
    }
   }
@@ -358,20 +367,35 @@ async function start() {
     card.append(eta);
    }
    if (isDriver && ride.state === 'Pendiente') {
-    if(taxiMode==='Libre')button(card,'Aceptar viaje',()=>{const when=scheduledAt(ride);if(when!==null&&when>Date.now()+15*60000&&!window.confirm('Esta reserva es para más tarde. Aceptarla ahora ocupa el taxi. ¿Continuar?'))return;return transition(item.ref,'Aceptado');});else{const wait=document.createElement('p');wait.textContent='En espera. Podrás aceptar cuando el taxi esté libre.';card.append(wait);}
+    if(taxiMode==='Libre')button(card,'Aceptar viaje',()=>acceptRide(item.ref,ride));else{const wait=document.createElement('p');wait.textContent='En espera. Podrás aceptar cuando el taxi esté libre.';card.append(wait);}
     button(card,'Rechazar',()=>transition(item.ref,'Rechazado'));
    }
    if (isDriver && steps[ride.state]) {
-    button(card,steps[ride.state],() => transition(item.ref,steps[ride.state]));
+    if(ride.state==='En curso')button(card,'Finalizar y liquidar',()=>closeForm(ride,data=>transition(item.ref,'Finalizado',data)));else button(card,steps[ride.state],() => transition(item.ref,steps[ride.state]));
+    if(ride.phone)button(card,'WhatsApp pasajero',()=>contact(ride,ride.state==='En puerta'?'arrived':'way',ride.eta));
     button(card,'Cancelar viaje',() => transition(item.ref,'Cancelado'));
     button(card,'Abrir GPS integrado',()=>startNavigation(item.ref,ride));
     button(card,'Compartir GPS básico',()=>{closeNavigation();shareGPS(item.ref,ride.trip?.start||ride.pickup);});
-    button(card,'Detener GPS',async () => {closeNavigation();stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
+    button(card,'Detener GPS',async () => {pausedNav=item.id;closeNavigation();stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
    }
    if(terminal){archived++;archive.append(row);}else list.append(row);
   }
   if(archived){archiveTitle.textContent='Viajes cerrados ('+archived+')';list.append(archive);}
   if (sharing && !sorted.some(item => item.id === sharing && steps[item.data().state])) stopGPS();
+ }
+ function setupShiftTools(){
+  const root=el('shiftTools');if(!root)return;root.replaceChildren();
+  const heading=document.createElement('strong');heading.textContent='Turno y seguridad';root.append(heading);
+  const contactLabel=document.createElement('label'),input=document.createElement('input');input.type='tel';input.placeholder='099 123 456';input.value=load('trusted')||'';contactLabel.textContent='Contacto de confianza (WhatsApp)';contactLabel.append(input);root.append(contactLabel);
+  button(root,'Guardar contacto',()=>{const phone=referencePhone(input.value);if(!phone)return say('Ingresá un número válido.');store('trusted',phone);say('Contacto guardado en este dispositivo.');});
+  const alertLink=el('emergencyLink');alertLink.hidden=false;
+  alertLink.onclick=()=>{const phone=load('trusted');if(!phone)return say('Configurá primero un contacto de confianza en Turno y seguridad.');const send=fix=>{const message=locationMessage(fix);if(!message)return say('No hay ubicación reciente y precisa.');const a=document.createElement('a');a.href=whatsappLink(phone,message);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir WhatsApp con alerta y ubicación puntual';root.prepend(a);a.focus();};const fix=navigation?.fix();if(locationMessage(fix)){window.open(whatsappLink(phone,locationMessage(fix)),'_blank','noopener,noreferrer');}else navigator.geolocation?.getCurrentPosition(pos=>send({point:[pos.coords.latitude,pos.coords.longitude],at:pos.timestamp,accuracy:pos.coords.accuracy}),()=>say('No se pudo obtener ubicación. Usá el teléfono para pedir ayuda.'),{enableHighAccuracy:true,timeout:10000,maximumAge:0});};
+  const startLabel=document.createElement('p');root.append(startLabel);
+  const render=()=>{const t=load('shiftStart');startLabel.textContent=t?'Turno desde '+new Date(t).toLocaleString('es-UY'):'Sin turno iniciado.';};render();
+  button(root,'Iniciar turno',()=>{if(load('shiftStart')&&!window.confirm('¿Reemplazar la hora de inicio del turno actual?'))return;store('shiftStart',Date.now());render();});
+  const exportShift=async()=>{const since=load('shiftStart');if(!Number.isFinite(since))return say('Iniciá un turno antes de exportar.');const now=Date.now();const snap=await dbSDK.getDocsFromServer(query(collection(db,'driverClosures'),where('closedAt','>=',dbSDK.Timestamp.fromMillis(since)),where('closedAt','<=',dbSDK.Timestamp.fromMillis(now))));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.closedAt.toMillis()-b.closedAt.toMillis());const blob=new Blob([csv(rows)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='TaxiApp_turno_'+new Date(since).toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);say('CSV generado con '+rows.length+' viajes cerrados.');return true;};
+  button(root,'Exportar CSV del turno',exportShift);
+  button(root,'Cerrar turno y exportar',async()=>{if(serviceTrip||taxiMode==='Ocupado')return say('Terminá el viaje activo antes de cerrar el turno.');if(!window.confirm('¿Cerrar turno y quedar fuera de servicio?'))return;if(!await exportShift())return;await runTransaction(db,async tx=>{const current=(await tx.get(service)).data();if(current?.trip||current?.mode==='Ocupado')throw Error();tx.set(service,{mode:'Fuera de servicio',trip:null});});store('shiftStart',null);render();});
  }
  function connect(user) {
   const tokenRef = doc(db,'devices',user.uid);
@@ -424,8 +448,8 @@ async function start() {
   const rides = collection(db,'rides');
   let previous = null;
   const failure = () => {disconnect();say('Central desconectada. Revisá el acceso o usá WhatsApp.');};
-  listeners.push(onSnapshot(service, snap => {
-   const value = snap.data();taxiMode=value?.mode||'Fuera de servicio';
+  listeners.push(onSnapshot(service,{includeMetadataChanges:true}, snap => {
+   const value = snap.data();taxiMode=value?.mode||'Fuera de servicio';serviceTrip=value?.trip||null;serverService=!snap.metadata.fromCache&&!snap.metadata.hasPendingWrites;
    paintState(el(isDriver?'availability':'liveStatus'),value?.mode || 'Fuera de servicio');
    if (isDriver) {
     el('availability').value = value?.mode || 'Fuera de servicio';
@@ -448,6 +472,7 @@ async function start() {
   },failure));
   if (isDriver) {
    el('panel').hidden = false;
+   setupShiftTools();
    el('availability').onchange = async event => {
     const mode = event.target.value;
     try {await runTransaction(db,async tx => {
@@ -464,7 +489,8 @@ async function start() {
     const guest=auth.currentUser?.isAnonymous;
     if(!historyReady)return say('Esperá a que carguen tus reservas.');
     if(guest && hasHistory){say('Ya usaste tu viaje de invitado. Creá tu cuenta para reservar otro.');el('passMail').focus();return;}
-    const phone=guest?referencePhone(el('guestPhone').value):null;
+    const rawPhone=el('guestPhone').value.trim(),phone=rawPhone?referencePhone(rawPhone):null;
+    if(rawPhone&&!phone)return say('Revisá el número de contacto.');
     if(guest && !phone){el('guestPhone').setCustomValidity('Ingresá un teléfono uruguayo o un número con código de país.');el('guestPhone').reportValidity();return;}
     if (submitted === summary) return say('Esta solicitud ya se envió. Revisá Mis reservas.');
     pending = true; el('reserve').disabled = true;
@@ -475,6 +501,7 @@ async function start() {
      const cents=airportPickup(el('origin').value,points.origin)?null:tripFare(meters,rate);
      const trip={start:pickup,end:points.dest?new GeoPoint(...points.dest):null,meters:meters||0,rate:rate||'day',cents};
      const record={trip,owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null};
+     if(phone)record.phone=phone;
      if(el('payment').value==='Mercado Pago')record.payOnline=true;
      if(el('payment').value==='OCA Blue'){
       if(!collectionSettings.oca || !collectionSettings.account || !collectionSettings.holder)throw Error('Transferencia no disponible');
@@ -531,7 +558,7 @@ async function start() {
  } else {
   function renderAccount(user) {
    el('account').hidden = !user;
-   el('guestContact').hidden=!user?.isAnonymous;
+   el('guestContact').hidden=!user;
    el('guestPhone').required=Boolean(user?.isAnonymous);
    el('guestPhone').oninput=()=>el('guestPhone').setCustomValidity('');
    if(!user?.isAnonymous)el('guestPhone').setCustomValidity('');
