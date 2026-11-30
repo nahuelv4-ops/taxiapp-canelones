@@ -1,6 +1,8 @@
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
-const say = message => { el('feedback').textContent = message; };
+const stateClass = state => ({Pendiente:'pending',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
+const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
+const say = (message,state) => { el('feedback').textContent = message; paintState(el('feedback'),state); };
 const steps = {Aceptado:'En camino','En camino':'En puerta','En puerta':'En curso','En curso':'Finalizado'};
 let watch = null, sharing = null;
 
@@ -16,8 +18,8 @@ el('alerts').onclick = async () => {
  const permission = await Notification.requestPermission();
  say(permission === 'granted' ? 'Avisos activados mientras la app esté en ejecución.' : 'Los cambios se mostrarán en la app.');
 };
-async function alertChange(message) {
- say(message);
+async function alertChange(message,state) {
+ say(message,state);
  if (window.Notification?.permission === 'granted') {
   const worker = await registration;
   await worker?.showNotification('TaxiApp Canelones', {body:message,icon:'./icon192.png'}).catch(() => {});
@@ -233,7 +235,7 @@ async function start() {
    const row=document.createElement('details'), heading=document.createElement('summary'), badge=document.createElement('span'), routeLabel=document.createElement('small');
    row.dataset.id=item.id;row.open=opened.has(item.id);
    const terminal=['Finalizado','Rechazado','Cancelado'].includes(ride.state);
-   badge.className='state '+({Pendiente:'pending',Aceptado:'accepted',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled'}[ride.state]||'moving');
+   badge.className='state '+stateClass(ride.state);
    badge.textContent=ride.state;
    const addresses=['Recogida:','Destino:'].map(prefix=>ride.summary.split('\n').find(l=>l.startsWith(prefix))?.slice(prefix.length).trim());
    routeLabel.textContent=addresses.filter(Boolean).join(' → ');
@@ -341,6 +343,7 @@ async function start() {
   const failure = () => {disconnect();say('Central desconectada. Revisá el acceso o usá WhatsApp.');};
   listeners.push(onSnapshot(service, snap => {
    const value = snap.data();
+   paintState(el(isDriver?'availability':'liveStatus'),value?.mode || 'Fuera de servicio');
    if (isDriver) {
     el('availability').value = value?.mode || 'Fuera de servicio';
     el('availability').disabled = Boolean(value?.trip);
@@ -350,8 +353,8 @@ async function start() {
    if (previous && !snap.metadata.hasPendingWrites) {
     for (const item of snap.docChanges()) {
      const state = item.doc.data().state, old = previous.get(item.doc.id);
-     if (isDriver && item.type === 'added') alertChange('Nueva reserva en la central.');
-     if (!isDriver && old && old !== state) alertChange(state==='Aceptado' && item.doc.data().paymentMethod==='OCA Blue'?'Reserva confirmada. Revisá la transferencia OCA Blue en Mis reservas.':'Tu reserva: '+state+'.');
+     if (isDriver && item.type === 'added') alertChange('Nueva reserva en la central.','Pendiente');
+     if (!isDriver && old && old !== state) alertChange(state==='Aceptado' && item.doc.data().paymentMethod==='OCA Blue'?'Reserva confirmada. Revisá la transferencia OCA Blue en Mis reservas.':'Tu reserva: '+state+'.',state);
     }
    }
    hasHistory=!snap.empty;historyReady=true;
