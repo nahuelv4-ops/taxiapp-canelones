@@ -154,7 +154,7 @@ async function start() {
     },
     onStop:()=>{pausedNav=ref.id;closeNavigation();void updateDoc(ref,{driverGPS:null,eta:null}).catch(()=>say('No se pudo actualizar el estado del GPS.'));}});
    navId=ref.id;store('active',{id:ref.id,state:ride.state,stage:navigation.stage()});
-  }catch(error){say('No se pudo abrir GPS: '+error.message);}
+  }catch(error){pausedNav=ref.id;say('No se pudo abrir GPS: '+error.message);}
  }
  function shareGPS(ref, pickup) {
   stopGPS();
@@ -389,7 +389,7 @@ async function start() {
   const contactLabel=document.createElement('label'),input=document.createElement('input');input.type='tel';input.placeholder='099 123 456';input.value=load('trusted')||'';contactLabel.textContent='Contacto de confianza (WhatsApp)';contactLabel.append(input);root.append(contactLabel);
   button(root,'Guardar contacto',()=>{const phone=referencePhone(input.value);if(!phone)return say('Ingresá un número válido.');store('trusted',phone);say('Contacto guardado en este dispositivo.');});
   const alertLink=el('emergencyLink');alertLink.hidden=false;
-  alertLink.onclick=()=>{const phone=load('trusted');if(!phone)return say('Configurá primero un contacto de confianza en Turno y seguridad.');const send=fix=>{const message=locationMessage(fix);if(!message)return say('No hay ubicación reciente y precisa.');const a=document.createElement('a');a.href=whatsappLink(phone,message);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir WhatsApp con alerta y ubicación puntual';root.prepend(a);a.focus();};const fix=navigation?.fix();if(locationMessage(fix)){window.open(whatsappLink(phone,locationMessage(fix)),'_blank','noopener,noreferrer');}else navigator.geolocation?.getCurrentPosition(pos=>send({point:[pos.coords.latitude,pos.coords.longitude],at:pos.timestamp,accuracy:pos.coords.accuracy}),()=>say('No se pudo obtener ubicación. Usá el teléfono para pedir ayuda.'),{enableHighAccuracy:true,timeout:10000,maximumAge:0});};
+  alertLink.onclick=()=>{const phone=load('trusted');if(!phone)return say('Configurá primero un contacto de confianza en Turno y seguridad.');const send=fix=>{const message=locationMessage(fix);if(!message)return say('No hay ubicación reciente y precisa.');const a=document.createElement('a');a.href=whatsappLink(phone,message);a.target='_blank';a.rel='noopener noreferrer';a.textContent='Abrir WhatsApp con alerta y ubicación puntual';root.prepend(a);if(root.closest('details'))root.closest('details').open=true;a.focus();};const fix=navigation?.fix();if(locationMessage(fix)){window.open(whatsappLink(phone,locationMessage(fix)),'_blank','noopener,noreferrer');}else navigator.geolocation?.getCurrentPosition(pos=>send({point:[pos.coords.latitude,pos.coords.longitude],at:pos.timestamp,accuracy:pos.coords.accuracy}),()=>say('No se pudo obtener ubicación. Usá el teléfono para pedir ayuda.'),{enableHighAccuracy:true,timeout:10000,maximumAge:0});};
   const startLabel=document.createElement('p');root.append(startLabel);
   const render=()=>{const t=load('shiftStart');startLabel.textContent=t?'Turno desde '+new Date(t).toLocaleString('es-UY'):'Sin turno iniciado.';};render();
   button(root,'Iniciar turno',()=>{if(load('shiftStart')&&!window.confirm('¿Reemplazar la hora de inicio del turno actual?'))return;store('shiftStart',Date.now());render();});
