@@ -1,0 +1,107 @@
+// GPS del conductor: independiente del mapa de edición y de los cobros.
+export const haversine=(a,b)=>{
+ if(!a||!b)return Infinity;
+ const k=Math.PI/180,lat=(b[0]-a[0])*k,lon=(b[1]-a[1])*k;
+ const h=Math.sin(lat/2)**2+Math.cos(a[0]*k)*Math.cos(b[0]*k)*Math.sin(lon/2)**2;
+ return 12742000*Math.asin(Math.sqrt(Math.min(1,h)));
+};
+export const point=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)?[p.latitude,p.longitude]:null;
+export function projection(p,coords){
+ let best={distance:Infinity,along:0},total=0;
+ const scale=Math.cos(p[0]*Math.PI/180)*111195;
+ for(let i=1;i<coords.length;i++){
+  const a=coords[i-1],b=coords[i],ax=(a[1]-p[1])*scale,ay=(a[0]-p[0])*111195,bx=(b[1]-p[1])*scale,by=(b[0]-p[0])*111195;
+  const dx=bx-ax,dy=by-ay,len=haversine(a,b),t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));
+  const d=Math.hypot(ax+t*dx,ay+t*dy);
+  if(d<best.distance)best={distance:d,along:total+t*len};
+  total+=len;
+ }
+ return {...best,total};
+}
+export function nextBookings(docs,anchor,now,scheduledAt){
+ return docs.map(doc=>({doc,ride:doc.data()})).filter(x=>x.ride.state==='Pendiente')
+ .map(x=>({...x,when:scheduledAt(x.ride),meters:haversine(anchor,point(x.ride.trip?.start||x.ride.pickup))}))
+ .filter(x=>Number.isFinite(x.when)&&x.when>now&&Number.isFinite(x.meters))
+ .sort((a,b)=>Number(b.when<=now+2400000)-Number(a.when<=now+2400000)||a.meters-b.meters||a.when-b.when);
+}
+export function instruction(step){
+ const m=step.maneuver||{},road=step.name?' hacia '+step.name:'';
+ const dir={'left':'a la izquierda','right':'a la derecha','slight left':'ligeramente a la izquierda','slight right':'ligeramente a la derecha','sharp left':'pronunciadamente a la izquierda','sharp right':'pronunciadamente a la derecha','straight':'recto','uturn':'en U'}[m.modifier]||'';
+ if(m.type==='arrive')return 'Llegarás al objetivo';
+ if(m.type==='roundabout'||m.type==='rotary')return 'En la rotonda, tomá '+(m.exit?'la salida '+m.exit:'la salida indicada')+road;
+ if(m.type==='exit roundabout'||m.type==='exit rotary')return 'Salí de la rotonda'+road;
+ if(m.type==='merge')return 'Incorporate '+dir+road;
+ if(m.type==='fork'||m.type==='on ramp'||m.type==='off ramp')return 'Tomá el ramal '+dir+road;
+ if(m.modifier==='straight'||m.type==='continue'||m.type==='new name')return 'Continuá '+(dir||'recto')+road;
+ return 'Girá '+(dir||'según el mapa')+road;
+}
+export function createNavigator({ride,onPosition,onBoard,onStop}){
+ const pickup=point(ride.trip?.start||ride.pickup),destination=point(ride.trip?.end);
+ if(!pickup||!destination||!window.L||!navigator.geolocation)throw Error('Faltan coordenadas, mapa o permiso de GPS.');
+ const panel=document.createElement('section');panel.className='driver-nav';
+ panel.innerHTML='<div class="nav-toolbar"><strong>GPS TaxiApp</strong><button type="button" data-size aria-expanded="true">Minimizar</button><button type="button" data-voice>Activar voz</button><button type="button" data-stop>Detener GPS</button></div><p data-stage></p><div data-map></div><div data-metrics aria-live="polite"></div><p data-instruction role="status"></p><button type="button" data-board>Pasajero a bordo</button>';
+ document.body.append(panel);
+ const q=s=>panel.querySelector(s),map=L.map(q('[data-map]')).setView(pickup,15);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
+ L.marker(pickup).bindTooltip('Recogida').addTo(map);L.marker(destination).bindTooltip('Destino').addTo(map);
+ L.circle(pickup,{radius:35,color:'#2563EB',fillOpacity:.08}).addTo(map);
+ const marker=L.circleMarker(pickup,{radius:9,color:'#222',fillColor:'#ffd34c',fillOpacity:1}).addTo(map);
+ let stage=ride.state==='En curso'?2:1,closed=false,voice=false,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
+ const speak=text=>{if(!voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(text);u.lang='es-UY';const voices=speechSynthesis.getVoices();const v=voices.find(v=>v.lang==='es-UY')||voices.find(v=>v.lang.startsWith('es'));if(v){u.voice=v;u.lang=v.lang;}speechSynthesis.cancel();speechSynthesis.speak(u);};
+ const summary=r=>r?(r.distance/1000).toFixed(1)+' km · '+Math.ceil(r.duration/60)+' min':'Calculando…';
+ function render(){
+  q('[data-stage]').textContent=stage===1?'Etapa 1 · hacia el pasajero':confirmed?'Etapa 2 · hacia el destino':'En zona de recogida · confirmá pasajero a bordo';
+  q('[data-board]').hidden=confirmed;q('[data-board]').disabled=boarding;
+  q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada':summary(r1))+' | Verde · destino: '+summary(r2)+' | Total '+(stage===2?'restante: '+summary(r2):r1&&r2?summary({distance:r1.distance+r2.distance,duration:r1.duration+r2.duration}):'Calculando…');
+ }
+ async function route(a,b,signal){
+  const base=window.TAXI_ROUTING_URL||'https://router.project-osrm.org/route/v1/driving/';
+  const url=base+[a,b].map(p=>p[1]+','+p[0]).join(';')+'?overview=full&geometries=geojson&steps=true';
+  const res=await fetch(url,{signal});if(!res.ok)throw Error('Ruta no disponible');
+  const data=await res.json(),r=data.routes?.[0];if(!r?.geometry?.coordinates?.length||!Number.isFinite(r.distance)||!Number.isFinite(r.duration))throw Error('Ruta inválida');
+  r.coords=r.geometry.coordinates.map(p=>[p[1],p[0]]);
+  let offset=0;r.turns=[];
+  for(const leg of r.legs||[])for(const step of leg.steps||[]){if(step.maneuver?.type!=='depart')r.turns.push({at:offset,text:instruction(step)});offset+=step.distance||0;}
+  return r;
+ }
+ function line(old,r,color){if(old)map.removeLayer(old);return r?L.polyline(r.coords,{color,weight:6,opacity:.9}).addTo(map):null;}
+ async function refresh(recalc=false){
+  if(closed||!latest||busy)return;
+  busy=true;lastFetch=Date.now();const version=++revision,currentStage=stage,from=latest.slice();
+  controller=new AbortController();const request=controller,timer=setTimeout(()=>request.abort(),12000);
+  if(recalc)speak('Recalculando ruta');
+  try{
+   const [a,b]=currentStage===1?await Promise.all([route(from,pickup,request.signal),r2?Promise.resolve(r2):route(pickup,destination,request.signal)]):[null,await route(from,destination,request.signal)];
+   if(closed||version!==revision||currentStage!==stage)return;
+   r1=a;r2=b;blue=line(blue,a,'#2563EB');green=line(green,b,'#16A34A');announced.clear();progress=0;off=0;
+   if(!framed){const points=[...a?.coords||[],...b.coords];map.fitBounds(L.latLngBounds(points),{padding:[20,20],maxZoom:16});framed=true;}
+   q('[data-instruction]').textContent='Ruta actualizada.';render();
+  }catch{if(!closed&&version===revision)q('[data-instruction]').textContent='No se pudo actualizar la ruta. Usá la señalización y reintentá con conexión.';}
+  finally{clearTimeout(timer);busy=false;if(!closed&&currentStage!==stage)void refresh();}
+ }
+ function advance(){
+  if(stage===2)return;stage=2;revision++;controller?.abort();if(blue)map.removeLayer(blue);blue=null;r1=null;announced.clear();progress=0;off=0;render();speak('Llegaste al punto de recogida. Confirmá pasajero a bordo.');if(!busy)void refresh();
+ }
+ function position(pos){
+  if(closed)return;latest=[pos.coords.latitude,pos.coords.longitude];accuracy=pos.coords.accuracy;marker.setLatLng(latest);
+  if(stage===1&&accuracy<=25&&haversine(latest,pickup)<=35)advance();
+  const r=stage===1?r1:r2;
+  if(!r){if(Date.now()-lastFetch>=15000)void refresh();}
+  else if(accuracy<=35){
+   const p=projection(latest,r.coords);off=p.distance>50?off+1:0;
+   if(off>=2&&Date.now()-lastFetch>=30000&&!busy)void refresh(true);
+   else if(p.distance<=50){progress=Math.max(progress,p.along);
+    const next=r.turns.findIndex(t=>t.at>=progress-15&&!announced.has(t.at));
+    if(next>=0){const t=r.turns[next],remain=Math.max(0,t.at-progress);q('[data-instruction]').textContent='En '+Math.round(remain)+' m: '+t.text;if(remain<=100){announced.add(t.at);speak('En '+Math.round(remain)+' metros, '+t.text);}}
+   }
+  }
+  if(!writing&&Date.now()-lastWrite>=30000){writing=true;lastWrite=Date.now();const eta=stage===1&&r1?Math.ceil(r1.duration*Math.max(0,1-progress/Math.max(1,projection(latest,r1.coords).total))/60):stage===2?0:null;Promise.resolve(onPosition(latest,confirmed?null:eta)).catch(()=>{if(!closed)q('[data-instruction]').textContent='No se pudo compartir ubicación; el GPS local continúa.';}).finally(()=>writing=false);}
+ }
+ q('[data-size]').onclick=()=>{const small=panel.classList.toggle('compact');q('[data-size]').textContent=small?'Maximizar':'Minimizar';q('[data-size]').setAttribute('aria-expanded',String(!small));requestAnimationFrame(()=>map.invalidateSize());};
+ q('[data-voice]').onclick=()=>{if(!window.speechSynthesis){q('[data-instruction]').textContent='Voz no disponible en este navegador.';return;}voice=!voice;q('[data-voice]').textContent=voice?'Silenciar voz':'Activar voz';if(voice)speak('Guía por voz activada');else speechSynthesis.cancel();};
+ q('[data-board]').onclick=async()=>{if(boarding||closed)return;boarding=true;render();try{await onBoard();if(closed)return;confirmed=true;advance();render();speak('Continuá hacia el destino');}catch{if(!closed)q('[data-instruction]').textContent='No se pudo confirmar pasajero a bordo. Reintentá con conexión.';}finally{boarding=false;if(!closed)render();}};
+ q('[data-stop]').onclick=()=>{close();onStop?.();};
+ function close(){if(closed)return;closed=true;revision++;controller?.abort();if(watch!==null)navigator.geolocation.clearWatch(watch);if(voice)window.speechSynthesis?.cancel();map.remove();panel.remove();}
+ render();watch=navigator.geolocation.watchPosition(position,()=>{if(!closed)q('[data-instruction]').textContent='GPS no disponible. Revisá permisos y ubicación.';},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
+ return {close,update(current){if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest};
+}
