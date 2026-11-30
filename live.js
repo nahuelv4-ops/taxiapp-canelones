@@ -98,6 +98,87 @@ async function start() {
   }, () => {stopGPS();say('El teléfono no pudo compartir la ubicación.');}, {enableHighAccuracy:true,timeout:15000});
   say('Compartiendo ubicación con el pasajero de este viaje.');
  }
+ function tripMap(ref,ride){
+  const value=ride.trip||{};
+  const lines=ride.summary.split('\n');
+  function endpoint(label,saved){
+   const i=lines.findIndex(line=>line.startsWith(label));
+   const name=i>=0?lines[i].slice(label.length).trim():'';
+   const old=i>=0&&/^https:\/\/www\.google\.com\/maps\/search\//.test(lines[i+1]||'') ? new URL(lines[i+1]).searchParams.get('query') : null;
+   const pair=old?.split(',').map(Number);
+   return {name,point:saved?[saved.latitude,saved.longitude]:pair?.length===2&&pair.every(Number.isFinite)?pair:null};
+  }
+  const start=endpoint('Recogida:',value.start||ride.pickup),end=endpoint('Destino:',value.end);
+  const dialog=document.createElement('dialog');
+  dialog.style.cssText='width:min(92vw,580px);max-height:88vh;overflow:auto;background:#202629;color:white;border:1px solid #526166;border-radius:12px;padding:16px;';
+  dialog.innerHTML='<button type="button" data-close>Cerrar mapa</button><h2>Recorrido del viaje</h2><p data-label></p><div data-map style="height:36vh;min-height:200px"></div><p data-status role="status"></p><a data-directions target="_blank" rel="noopener noreferrer">Abrir indicaciones en Google Maps</a><div data-edit><p>Para corregir las ubicaciones, elegí un punto y tocá su posición en el mapa.</p><select aria-label="Punto para marcar"><option value="">Elegir punto</option><option value="start">Recogida</option><option value="end">Destino</option></select><label>Distancia por calles (km)<input data-km inputmode="decimal"></label><label>Tarifa del viaje<select data-rate><option value="">Elegir franja</option><option value="day">Diurna</option><option value="night">Nocturna o con recargo</option></select></label><p data-price></p><button data-save>Guardar recorrido y estimación</button></div>';
+  const get=s=>dialog.querySelector(s),km=get('[data-km]'),rate=get('[data-rate]'),save=get('[data-save]');
+  get('[data-edit]').hidden=!isDriver;
+  rate.value=value.rate||'';
+  km.value=value.meters?(value.meters/1000).toString():'';
+  get('[data-label]').textContent=start.name+' → '+end.name;
+  document.body.append(dialog);dialog.showModal();
+  let view=null,layer=null,controller=null,revision=0;
+  const price=()=>airportPickup(start.name,start.point)?null:tripFare(Number(km.value.replace(',','.'))*1000,rate.value);
+  function preview(){
+   const cents=price();
+   get('[data-price]').textContent=cents==null?'Confirmá la distancia y la franja del viaje.':'Precio estimado: '+fareText(cents);
+   save.disabled=cents==null;
+  }
+  km.oninput=rate.onchange=preview;
+  preview();
+  get('[data-close]').onclick=()=>dialog.close();
+  dialog.onclose=()=>{revision++;controller?.abort();view?.remove();dialog.remove();};
+  if(window.L){
+   view=L.map(get('[data-map]')).setView([-34.5252,-56.2806],14);
+   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(view);
+   layer=L.layerGroup().addTo(view);
+   view.on('click',event=>{
+    const selector=get('select'),key=selector.value;
+    if(!isDriver||!key)return;
+    (key==='start'?start:end).point=[event.latlng.lat,event.latlng.lng];
+    selector.value=key==='start'&&!end.point?'end':'';
+    km.value='';preview();draw();
+   });
+  }
+  async function draw(){
+   const version=++revision;controller?.abort();layer?.clearLayers();
+   const link=get('[data-directions]'),dest=end.point?.join(',')||end.name,origin=start.point?.join(',')||start.name;
+   link.hidden=!(origin&&dest);
+   link.href='https://www.google.com/maps/dir/?'+new URLSearchParams({api:'1',origin:start.point?origin:origin+', Canelones, Uruguay',destination:end.point?dest:dest+', Canelones, Uruguay',travelmode:'driving'});
+   const pts=[start.point,end.point].filter(Boolean);
+   if(view){
+    if(start.point)L.marker(start.point).bindTooltip('Recogida').addTo(layer);
+    if(end.point)L.marker(end.point).bindTooltip('Destino').addTo(layer);
+    if(pts.length)view.fitBounds(L.latLngBounds(pts).pad(0.15),{maxZoom:16});
+   }
+   const status=get('[data-status]');
+   if(pts.length!==2){status.textContent='Falta ubicar '+(!start.point&&!end.point?'la recogida y el destino':!start.point?'la recogida':'el destino')+' para dibujar el recorrido.';return;}
+   status.textContent='Calculando recorrido por calles…';
+   controller=new AbortController();const request=controller,timer=setTimeout(()=>request.abort(),10000);
+   try{
+    const coords=pts.map(p=>p[1]+','+p[0]).join(';');
+    const res=await fetch('https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson',{signal:request.signal});
+    if(!res.ok)throw Error();
+    const r=(await res.json()).routes?.[0];
+    if(version!==revision)return;
+    if(!r?.geometry||!Number.isFinite(r.distance)||r.distance<=0)throw Error();
+    if(view){const line=L.geoJSON(r.geometry,{style:{color:'#1766a8',weight:6}}).addTo(layer);view.fitBounds(line.getBounds(),{padding:[15,15]});}
+    const kmText=(r.distance/1000).toLocaleString('es-UY',{maximumFractionDigits:2});
+    status.textContent=kmText+' km por calles.'+(view?'':' Abrí las indicaciones para ver el mapa.');
+    if(!km.value){km.value=(r.distance/1000).toString();preview();}
+   }catch{if(version===revision)status.textContent='Ruta por calles no disponible. Podés abrir las indicaciones en Google Maps.';}
+   finally{clearTimeout(timer);}
+  }
+  save.onclick=async()=>{
+   const cents=price();if(!isDriver||cents==null)return;
+   save.disabled=true;
+   const trip={start:start.point?new GeoPoint(...start.point):null,end:end.point?new GeoPoint(...end.point):null,meters:Number(km.value.replace(',','.'))*1000,rate:rate.value,cents};
+   try{await updateDoc(ref,{trip});dialog.close();say('Recorrido y precio actualizados para ambos.');}
+   catch{get('[data-status]').textContent='No se pudo guardar el recorrido.';preview();}
+  };
+  draw();
+ }
  function showRides(snapshot) {
   const list = el('rides');
   list.replaceChildren();
@@ -107,9 +188,14 @@ async function start() {
    const ride = item.data(), card = document.createElement('article');
    const title = document.createElement('h3'), body = document.createElement('pre');
    title.textContent = ride.state + (ride.created ? ' · '+ride.created.toDate().toLocaleString('es-UY',{timeZone:'America/Montevideo'}) : '');
-   body.textContent = ride.summary;
-   card.append(title,body);
-   mapLink(card,'Ver recogida en el mapa',ride.pickup);
+   const legacy=ride.summary.split('\n').find(line=>/\$U\s*[\d.,]+\s+estimados/.test(line))?.match(/\$U\s*[\d.,]+/);
+   const amount=ride.trip?.cents!=null?fareText(ride.trip.cents):legacy?.[0];
+   const priceLine=document.createElement('strong');
+   priceLine.textContent=amount?'Precio estimado: '+amount:'Precio pendiente de confirmar';
+   body.textContent = amount?ride.summary.split('\n').filter(line=>!line.startsWith('Precio estimado:')&&!line.startsWith('Importe a confirmar')&&!line.includes('$U')).join('\n'):ride.summary;
+   card.append(title,priceLine,body);
+   button(card,'Ver recorrido en el mapa',()=>tripMap(item.ref,ride));
+   mapLink(card,'Ver recogida en el mapa',ride.trip?.start||ride.pickup);
    if (steps[ride.state]) {
     mapLink(card,'Ver última ubicación del taxi',ride.driverGPS);
     const eta = document.createElement('p');
@@ -122,7 +208,7 @@ async function start() {
    if (isDriver && steps[ride.state]) {
     button(card,steps[ride.state],() => transition(item.ref,steps[ride.state]));
     button(card,'Cancelar viaje',() => transition(item.ref,'Cancelado'));
-    button(card,'Compartir GPS y calcular llegada por OSRM',() => shareGPS(item.ref,ride.pickup));
+    button(card,'Compartir GPS y calcular llegada por OSRM',() => shareGPS(item.ref,ride.trip?.start||ride.pickup));
     button(card,'Detener GPS',async () => {stopGPS();await updateDoc(item.ref,{driverGPS:null,eta:null});});
    }
    list.append(card);
@@ -184,7 +270,10 @@ async function start() {
     say('Enviando la reserva…');
     try {
      const pickup = points.origin ? new GeoPoint(...points.origin) : null;
-     await setDoc(doc(rides),{owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null});
+     const meters=estimatedMeters(),rate=tariff();
+     const cents=airportPickup(el('origin').value,points.origin)?null:tripFare(meters,rate);
+     const trip={start:pickup,end:points.dest?new GeoPoint(...points.dest):null,meters:meters||0,rate:rate||'day',cents};
+     await setDoc(doc(rides),{trip,owner:user.uid,created:serverTimestamp(),state:'Pendiente',summary,pickup,driverGPS:null,eta:null});
      submitted = summary; el('review').hidden = true;
      say('Reserva recibida. Esperando respuesta del conductor.');
      el('feedback').scrollIntoView({block:'center'});

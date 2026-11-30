@@ -28,13 +28,21 @@ service cloud.firestore {
       && (resource == null || resource.data.trip == null || resource.data.trip == request.resource.data.trip)
       && active(getAfter(/databases/$(database)/documents/rides/$(request.resource.data.trip)).data.state)));
   }
+  function validTrip(t) {
+   return t is map && t.keys().hasOnly(['start','end','meters','rate','cents'])
+    && point(t.start) && point(t.end) && t.meters is number && t.meters >= 0 && t.meters <= 2000000
+    && t.rate in ['day','night'] && (t.cents == null || (t.cents is int && t.cents > 0 && t.cents <= 100000000));
+  }
   match /rides/{id} {
    allow read: if signed() && (resource.data.owner == request.auth.uid || driver());
    allow create: if signed() && request.resource.data.owner == request.auth.uid
-    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta'])
+    && request.resource.data.keys().hasOnly(['owner','created','state','summary','pickup','driverGPS','eta','trip'])
+    && (!('trip' in request.resource.data) || validTrip(request.resource.data.trip))
     && request.resource.data.created == request.time && request.resource.data.state == 'Pendiente'
     && shortText(request.resource.data.summary, 2200) && point(request.resource.data.pickup)
     && request.resource.data.driverGPS == null && request.resource.data.eta == null;
+   allow update: if driver() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['trip'])
+    && validTrip(request.resource.data.trip);
    allow update: if driver()
     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state','driverGPS','eta'])
     && point(request.resource.data.driverGPS)
