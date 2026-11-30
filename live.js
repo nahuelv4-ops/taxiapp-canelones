@@ -3,6 +3,18 @@ const isDriver = Boolean(el('login'));
 const stateClass = state => ({Pendiente:'pending',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
 const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
 const say = (message,state) => { el('feedback').textContent = message; paintState(el('feedback'),state); };
+
+// Instalación y enlace compartible; el navegador confirma la instalación.
+let installPrompt;
+const installButton=document.createElement('button');installButton.type='button';installButton.textContent='Instalar TaxiApp';
+const shareButton=document.createElement('button');shareButton.type='button';shareButton.textContent='Compartir TaxiApp';
+const toolsBar=document.createElement('div');toolsBar.className='app-tools';toolsBar.append(installButton,shareButton);document.body.prepend(toolsBar);
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
+window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
+if(matchMedia('(display-mode: standalone)').matches)installButton.hidden=true;
+installButton.onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;}else say('Abrí el menú del navegador y elegí Instalar aplicación o Agregar a pantalla de inicio.');};
+shareButton.onclick=async()=>{const url=new URL('./',location.href).href;try{if(navigator.share)await navigator.share({title:'TaxiApp Canelones',url});else{await navigator.clipboard.writeText(url);say('Enlace de pasajeros copiado.');}}catch(error){if(error.name!=='AbortError')say('Compartí este enlace: '+url);}};
+
 const steps = {Aceptado:'En camino','En camino':'En puerta','En puerta':'En curso','En curso':'Finalizado'};
 let watch = null, sharing = null;
 
