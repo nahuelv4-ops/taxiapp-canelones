@@ -21,3 +21,5 @@
 [data-taxi-state="moving"]{background:#bfdbfe;color:#1e3a8a}
 #liveStatus[data-taxi-state],#feedback[data-taxi-state]:not([data-taxi-state="neutral"]){padding:.65rem;border-radius:8px;font-weight:700}
 #availability[data-taxi-state]{font-weight:700}
+
+.app-tools{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;padding:.6rem}.app-tools button{min-height:44px}
