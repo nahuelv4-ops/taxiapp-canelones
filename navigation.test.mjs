@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {haversine,projection,nextBookings,instruction} from './navigation.mjs';
+const start=[-34.5252,-56.2806],end=[-34.5152,-56.2806];
+assert.equal(haversine(start,start),0);
+assert.ok(haversine(start,end)>1100&&haversine(start,end)<1120);
+const middle=projection([-34.5202,-56.2806],[start,end]);
+assert.ok(middle.distance<1&&middle.along>550&&middle.along<560);
+assert.ok(projection([-34.5202,-56.2816],[start,end]).distance>50);
+assert.ok(haversine(start,[-34.525,-56.2806])<35);
+assert.ok(haversine(start,[-34.5248,-56.2806])>35);
+const now=10000000;
+const booking=(id,when,lat,state='Pendiente')=>({id,data:()=>({when,state,trip:{start:{latitude:lat,longitude:start[1]}}})});
+const docs=[booking('late',now+3600000,start[0]),booking('near',now+1800000,start[0]+.001),booking('far',now+1200000,start[0]+.01),booking('past',now-1,start[0]),booking('done',now+600000,start[0],'Finalizado'),booking('unscheduled',null,start[0])];
+assert.deepEqual(nextBookings(docs,start,now,r=>r.when).map(x=>x.doc.id),['near','far','late']);
+assert.match(instruction({maneuver:{type:'turn',modifier:'left'},name:'Artigas'}),/izquierda.*Artigas/);
+assert.match(instruction({maneuver:{type:'roundabout',exit:2}}),/salida 2/);
+assert.match(instruction({maneuver:{type:'arrive'}}),/Llegar/);
+console.log('GPS: pruebas unitarias correctas (distancia, geocerca, desvío, prioridad, instrucciones).');
