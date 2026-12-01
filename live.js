@@ -586,7 +586,7 @@ if(/recaud|turno|cobrad/i.test(transcript)){
       batch.set(ref,{...record,phone});batch.set(doc(db,'guestPhones',phone),{ride:ref.id});
       await batch.commit();
      }else await setDoc(doc(rides),record);
-     if(!guest && auth.currentUser?.uid===user.uid)store('passengerPhone',phone);
+     if(!guest && auth.currentUser?.uid===user.uid){store('passengerPhone',phone);store('passengerName',el('passenger').value.trim()||null);}
      submitted = summary; el('review').hidden = true;
      say(record.payOnline?'Reserva recibida. Abrí el detalle en Mis reservas para continuar con Mercado Pago.':'Reserva recibida. Esperando respuesta del conductor.');
      el('feedback').scrollIntoView({block:'center'});
@@ -646,6 +646,15 @@ if(/recaud|turno|cobrad/i.test(transcript)){
     const raw=phoneInput.value.trim(), normalized=raw?referencePhone(raw):null;
     if(!raw)store('passengerPhone',null);
     else if(normalized)store('passengerPhone',normalized);
+   };
+   const nameInput=el('passenger');
+   if(nameInput.dataset.profileUid!==(uid||'')){
+    nameInput.value=user&&!user.isAnonymous?(load('passengerName')||''):'';
+    nameInput.dataset.profileUid=uid||'';
+    nameInput.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   nameInput.onchange=()=>{
+    if(user&&!user.isAnonymous&&auth.currentUser?.uid===uid)store('passengerName',nameInput.value.trim()||null);
    };
    if(!user?.isAnonymous)el('guestPhone').setCustomValidity('');
    if (!user) return;
