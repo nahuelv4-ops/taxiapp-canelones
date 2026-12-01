@@ -46,7 +46,7 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
  panel.innerHTML='<div class="nav-toolbar"><strong>GPS TaxiApp</strong><button type="button" data-size aria-expanded="true">Minimizar</button><button type="button" data-voice>Activar voz</button><button type="button" data-stop>Detener GPS</button></div><p data-stage></p><div data-map></div><div data-metrics aria-live="polite"></div><p data-instruction role="status"></p><button type="button" data-board>Pasajero a bordo</button><button type="button" data-contact>WhatsApp pasajero</button>';
  document.body.append(panel);
  const q=s=>panel.querySelector(s),map=L.map(q('[data-map]')).setView(pickup,15);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ruta <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap">Corregir mapa</a>',maxZoom:19}).addTo(map);
  L.marker(pickup).bindTooltip('Recogida').addTo(map);L.marker(destination).bindTooltip('Destino').addTo(map);
  L.circle(pickup,{radius:35,color:'#2563EB',fillOpacity:.08}).addTo(map);
  const marker=L.circleMarker(pickup,{radius:9,color:'#222',fillColor:'#ffd34c',fillOpacity:1}).addTo(map);
@@ -67,9 +67,8 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
   q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada · ':'')+(a?summary(a):stage===2?'Sin estimación previa':'Calculando…')+' | Verde · destino: '+summary(b)+' | Total de ambas etapas: '+(a&&b?summary({distance:a.distance+b.distance,duration:a.duration+b.duration}):'No disponible')+(stage===2?' | Ruta restante al destino: '+summary(r2):'');
  }
  async function route(a,b,signal){
-  const url=window.TaxiRouting?.url([a,b],'overview=full&geometries=geojson&steps=true');
-  if(!url)throw Error('Falta configurar el proveedor de rutas.');
-  const res=await fetch(url,{signal});if(!res.ok)throw Error('Ruta no disponible');
+  if(!window.TaxiRouting?.fetch)throw Error('Falta configurar el proveedor de rutas.');
+  const res=await window.TaxiRouting.fetch([a,b],'overview=full&geometries=geojson&steps=true',{signal});if(!res.ok)throw Error('Ruta no disponible');
   const data=await res.json(),r=data.routes?.[0];if(!r?.geometry?.coordinates?.length||!Number.isFinite(r.distance)||!Number.isFinite(r.duration))throw Error('Ruta inválida');
   r.coords=r.geometry.coordinates.map(p=>[p[1],p[0]]);
   let offset=0;r.turns=[];

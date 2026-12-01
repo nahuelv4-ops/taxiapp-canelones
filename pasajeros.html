@@ -71,7 +71,7 @@ async function refresh(){
  if(!points.origin||!points.dest){$('notice').textContent=map?'Marcá ambos puntos para estimar el recorrido. También podés pedir el viaje escribiendo las direcciones.':'Podés pedir el viaje escribiendo las direcciones.';return}
  request=new AbortController();const controller=request, timer=setTimeout(()=>controller.abort(),9000);
  $('notice').textContent='Calculando recorrido por calles…';
- try{const res=await fetch(window.TaxiRouting.url([points.origin,points.dest]),{signal:controller.signal});if(!res.ok)throw Error();
+ try{const res=await window.TaxiRouting.fetch([points.origin,points.dest],undefined,{signal:controller.signal});if(!res.ok)throw Error();
  const data=await res.json();if(version!==revision)return;
  const r=data.routes?.[0];if(!r||!Number.isFinite(r.distance)||!Number.isFinite(r.duration))throw Error();
  if(map){line=L.geoJSON(r.geometry,{style:{color:'#c58c00',weight:5}}).addTo(map);map.fitBounds(line.getBounds(),{padding:[25,25],maxZoom:16})}
@@ -146,8 +146,8 @@ $('export').onclick=()=>{let n=$('number').value.replace(/[\s()+-]/g,'');if(/^09
  $('configStatus').textContent='Abrí el index.html descargado para probar tu número.'};
 function initMap(){if(!window.L){$('map').textContent='Mapa no disponible.';return}
  $('map').textContent='';map=L.map('map').setView([-34.5252,-56.2806],14);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ruta <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap">Corregir mapa</a>'}).addTo(map);
  map.on('click',e=>{const k=$('mode').value;setPoint(k,e.latlng.lat,e.latlng.lng);$('mode').value=k==='origin'?'dest':'origin'});refresh()}
 let pristine;
 document.addEventListener("DOMContentLoaded",()=>{historyList();updateTime();refresh()});
-</script><script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" ></script><script>pristine=document.documentElement.cloneNode(true);document.addEventListener("DOMContentLoaded",initMap);</script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);</script><script type="module" src="./live.js"></script></body></html>
+</script><script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" ></script><script>pristine=document.documentElement.cloneNode(true);document.addEventListener("DOMContentLoaded",initMap);</script><script type="module" src="./live.js"></script></body></html>

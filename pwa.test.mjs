@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const [html,passengers,live,sw,hosting]=await Promise.all([
+ readFile('conductor.html','utf8'),readFile('pasajeros.html','utf8'),readFile('live.js','utf8'),readFile('sw.js','utf8'),readFile('firebase.json','utf8')
+]);
+assert.match(html,/id="voiceAssistant"[^>]*>Asistente de voz</);
+assert.match(live,/el\('voiceAssistant'\)\.onclick=runVoiceAssistant/);
+assert.match(live,/updateViaCache:'none'/);
+assert.doesNotMatch(passengers,/serviceWorker\.register/);
+assert.match(sw,/taxiapp-shell-v13/);
+assert.match(sw,/self\.skipWaiting\(\)/);
+assert.match(sw,/clients\.claim\(\)/);
+assert.match(sw,/cache:'no-store'/);
+assert.match(hosting,/microphone=\(self\)/);
+assert.match(hosting,/no-cache, no-store, must-revalidate/);
+console.log('PWA: asistente visible, micrófono propio y actualización automática verificados.');

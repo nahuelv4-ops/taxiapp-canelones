@@ -27,7 +27,22 @@ function stopGPS() {
  sharing = null;
 }
 window.addEventListener('pagehide', stopGPS);
-const registration = navigator.serviceWorker?.register('./sw.js').catch(() => null);
+const registration = navigator.serviceWorker ? (async()=>{
+ const hadController=Boolean(navigator.serviceWorker.controller);
+ const worker=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
+ const activate=()=>worker.waiting?.postMessage({type:'SKIP_WAITING'});
+ if(hadController){
+  let reloading=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   if(reloading||sessionStorage.getItem('taxiapp:sw-reload')==='1')return;
+   reloading=true;sessionStorage.setItem('taxiapp:sw-reload','1');location.reload();
+  });
+ }
+ worker.addEventListener('updatefound',()=>worker.installing?.addEventListener('statechange',()=>{if(worker.installing?.state==='installed')activate();}));
+ activate();await worker.update();
+ sessionStorage.removeItem('taxiapp:sw-reload');
+ return worker;
+})().catch(() => null) : null;
 el('alerts').onclick = async () => {
  if (!registration || !window.Notification) return say('Este navegador admite avisos dentro de la app.');
  const permission = await Notification.requestPermission();
@@ -191,7 +206,7 @@ async function start() {
    try {
     await updateDoc(ref,{driverGPS:gps,eta:null});
     if (pickup) {
-     const res = await fetch(window.TaxiRouting.url([[gps.latitude,gps.longitude],[pickup.latitude,pickup.longitude]],'overview=false'),{signal:AbortSignal.timeout(8000)});
+     const res = await window.TaxiRouting.fetch([[gps.latitude,gps.longitude],[pickup.latitude,pickup.longitude]],'overview=false',{signal:AbortSignal.timeout(8000)});
      const seconds = (await res.json()).routes?.[0]?.duration;
      if (sharing === ref.id && Number.isFinite(seconds)) await updateDoc(ref,{eta:Math.ceil(seconds/60)});
     }
@@ -243,7 +258,7 @@ async function start() {
   };
   if(window.L){
    view=L.map(get('[data-map]')).setView([-34.5252,-56.2806],14);
-   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(view);
+   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ruta <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap">Corregir mapa</a>',maxZoom:19}).addTo(view);
    layer=L.layerGroup().addTo(view);
    view.on('click',event=>{
     const selector=get('select'),key=selector.value;
@@ -267,7 +282,7 @@ async function start() {
    status.textContent='Calculando recorrido por calles…';
    controller=new AbortController();const request=controller,timer=setTimeout(()=>request.abort(),10000);
    try{
-    const res=await fetch(window.TaxiRouting.url(pts),{signal:request.signal});
+    const res=await window.TaxiRouting.fetch(pts,undefined,{signal:request.signal});
     if(!res.ok)throw Error();
     const r=(await res.json()).routes?.[0];
     if(version!==revision)return;
@@ -429,6 +444,22 @@ async function start() {
   button(root,'Iniciar turno',()=>{if(load('shiftStart')&&!window.confirm('¿Reemplazar la hora de inicio del turno actual?'))return;store('shiftStart',Date.now());render();});
   const shiftRows=async()=>{const since=load('shiftStart');if(!Number.isFinite(since))throw Error('Iniciá un turno antes de consultar.');const now=Date.now(),snap=await dbSDK.getDocsFromServer(query(collection(db,'driverClosures'),where('closedAt','>=',dbSDK.Timestamp.fromMillis(since)),where('closedAt','<=',dbSDK.Timestamp.fromMillis(now))));return {since,rows:snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.closedAt.toMillis()-b.closedAt.toMillis())};};
   const showSummary=async()=>{try{const {rows}=await shiftRows(),s=shiftSummary(rows);summaryNode.textContent=s.trips+' viajes · '+(s.meters/1000).toFixed(1)+' km · recaudación $U '+(s.total/100).toFixed(2)+' · cobrado $U '+(s.collected/100).toFixed(2)+' · fiados/convenios a descontar solo de la entrega $U '+(s.credit/100).toFixed(2)+'.';return {rows,s};}catch(error){say(error.message);return null;}};
+  const runVoiceAssistant=()=>{
+   const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+   if(!Recognition)return say('El asistente está visible, pero este navegador no ofrece reconocimiento de voz. Probá con Chrome actualizado.');
+   const recognition=new Recognition();recognition.lang='es-UY';recognition.continuous=false;recognition.interimResults=false;recognition.maxAlternatives=1;
+   recognition.onstart=()=>say('Asistente escuchando… Podés preguntar por la recaudación o el turno.');
+   recognition.onresult=async event=>{
+    const transcript=event.results?.[0]?.[0]?.transcript||'';
+    if(/recaud|turno|cobrad/i.test(transcript)){
+     const data=await showSummary();
+     if(data&&window.speechSynthesis){const utterance=new SpeechSynthesisUtterance('Llevas recaudados '+(data.s.total/100).toFixed(2)+' pesos uruguayos');utterance.lang='es-UY';speechSynthesis.cancel();speechSynthesis.speak(utterance);}
+    }else say('Por ahora podés consultar la recaudación del turno.');
+   };
+   recognition.onerror=event=>say(event.error==='not-allowed'?'Permití el micrófono para usar el asistente de voz.':'No se pudo reconocer la voz. Probá de nuevo.');
+   try{recognition.start();}catch{say('El asistente ya está escuchando o el micrófono no está disponible.');}
+  };
+  el('voiceAssistant').onclick=runVoiceAssistant;
   const exportShift=async()=>{const data=await showSummary();if(!data)return;const since=load('shiftStart'),blob=new Blob([csv(data.rows)],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='TaxiApp_turno_'+new Date(since).toISOString().slice(0,10)+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);say('CSV generado con '+data.rows.length+' viajes cerrados.');return true;};
   button(root,'Ver resumen del turno',showSummary);
   button(root,'Exportar CSV del turno',exportShift);
