@@ -30,12 +30,12 @@ export function shiftSummary(rows){
  }
  return result;
 }
-export function csv(rows){
+export function csv(rows,expenses){
  const quote=v=>{let s=String(v??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
  const dec=n=>Number.isFinite(n)?(n/100).toFixed(2).replace('.',','):'';
  const cols=['Fecha','Hora','Origen','Destino','Km','Importe base ($U)','Espera ($U)','Peaje ($U)','Valijas ($U)','Convenio ($U)','Extras ($U)','Importe total ($U)','Cobrado ($U)','Fiado a descontar solo de entrega ($U)','Medio de pago','Convenio','ID viaje'];
  const lines=rows.map(r=>{const d=new Date(r.closedAt?.toMillis?.()??r.closedAt),credit=r.method==='Fiado / Convenio'?Math.max(0,r.total-r.collected):0;return [d.toLocaleDateString('es-UY',{timeZone:'America/Montevideo'}),d.toLocaleTimeString('es-UY',{timeZone:'America/Montevideo'}),r.origin,r.destination,(r.meters/1000).toFixed(3).replace('.',','),dec(r.base),...extraKeys.map(k=>dec(r.extras[k])),dec(extraKeys.reduce((s,k)=>s+r.extras[k],0)),dec(r.total),dec(r.collected),dec(credit),r.method,r.convention,r.id];});
- return '\uFEFF'+[cols,...lines].map(row=>row.map(quote).join(';')).join('\r\n');
+ return '\uFEFF'+(expenses===undefined?[cols,...lines]:[[...cols,'Gastos del turno solo entrega ($U)'],...lines.map(r=>[...r,'']),[...Array(cols.length).fill(''),dec(expenses)]]).map(row=>row.map(quote).join(';')).join('\r\n');
 }
 export function whatsappLink(phone,message){const n=String(phone||'').replace(/^\+/,'');return /^[1-9][0-9]{7,14}$/.test(n)?'https://wa.me/'+n+'?text='+encodeURIComponent(message):null;}
 export function locationMessage(fix,now=Date.now()){

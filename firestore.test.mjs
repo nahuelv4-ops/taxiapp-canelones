@@ -18,7 +18,11 @@ try{
  const passenger=env.authenticatedContext('passenger').firestore();
  const stranger=env.authenticatedContext('stranger').firestore();
  const driver=env.authenticatedContext('driver',{email_verified:true}).firestore();
- const ref=doc(passenger,'rides/reserva-agenda');
+ const expense={amount:20000,concept:'Prueba',createdAt:serverTimestamp()};
+await assertSucceeds(setDoc(doc(driver,'driverExpenses/test'),expense));
+await assertFails(getDoc(doc(passenger,'driverExpenses/test')));
+await assertFails(setDoc(doc(passenger,'driverExpenses/test2'),expense));
+const ref=doc(passenger,'rides/reserva-agenda');
  await assertSucceeds(setDoc(ref,ride));
  await assertFails(getDoc(doc(stranger,'rides/reserva-agenda')));
  const {requestKind,scheduledAt,scheduleSlots,delayMinutes,...legacyRide}=ride;

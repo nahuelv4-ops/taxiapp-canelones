@@ -59,7 +59,11 @@ service cloud.firestore {
     && getAfter(/databases/$(database)/documents/rides/$(resource.data.ride)).data.state=='Cancelado';
   }
   function money(n) { return n is int && n>=0 && n<=100000000; }
-  match /driverClosures/{id} {
+  match /driverExpenses/{id} {
+ allow read: if driver();
+ allow create: if driver() && request.resource.data.keys().hasOnly(['amount','concept','createdAt']) && money(request.resource.data.amount) && request.resource.data.amount > 0 && shortText(request.resource.data.concept,200) && request.resource.data.createdAt == request.time;
+ }
+ match /driverClosures/{id} {
    allow read: if driver();
    allow create: if driver()
     && get(/databases/$(database)/documents/rides/$(id)).data.state=='En curso'
