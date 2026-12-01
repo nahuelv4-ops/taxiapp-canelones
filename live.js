@@ -586,6 +586,7 @@ if(/recaud|turno|cobrad/i.test(transcript)){
       batch.set(ref,{...record,phone});batch.set(doc(db,'guestPhones',phone),{ride:ref.id});
       await batch.commit();
      }else await setDoc(doc(rides),record);
+     if(!guest && auth.currentUser?.uid===user.uid){store('passengerPhone',phone);store('passengerName',el('passenger').value.trim()||null);}
      submitted = summary; el('review').hidden = true;
      say(record.payOnline?'Reserva recibida. Abrí el detalle en Mis reservas para continuar con Mercado Pago.':'Reserva recibida. Esperando respuesta del conductor.');
      el('feedback').scrollIntoView({block:'center'});
@@ -633,7 +634,54 @@ if(/recaud|turno|cobrad/i.test(transcript)){
    el('account').hidden = !user;
    el('guestContact').hidden=!user;
    el('guestPhone').required=Boolean(user?.isAnonymous);
-   el('guestPhone').oninput=()=>el('guestPhone').setCustomValidity('');
+   const phoneInput=el('guestPhone');
+   const uid=user?.uid||null;
+   if(phoneInput.dataset.profileUid!==(uid||'')){
+    phoneInput.value=user&&!user.isAnonymous?(load('passengerPhone')||''):'';
+    phoneInput.dataset.profileUid=uid||'';
+   }
+   phoneInput.oninput=()=>{
+    phoneInput.setCustomValidity('');
+    if(!user||user.isAnonymous||auth.currentUser?.uid!==uid)return;
+    const raw=phoneInput.value.trim(), normalized=raw?referencePhone(raw):null;
+    if(!raw)store('passengerPhone',null);
+    else if(normalized)store('passengerPhone',normalized);
+   };
+   const nameInput=el('passenger');
+   if(nameInput.dataset.profileUid!==(uid||'')){
+    nameInput.value=user&&!user.isAnonymous?(load('passengerName')||''):'';
+    nameInput.dataset.profileUid=uid||'';
+    nameInput.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   let favorites=el('passengerFavorites');
+   if(!favorites){
+    favorites=document.createElement('div');favorites.id='passengerFavorites';
+    el('dest').insertAdjacentElement('afterend',favorites);
+   }
+   favorites.replaceChildren();favorites.hidden=!user||user.isAnonymous;
+   if(user&&!user.isAnonymous){
+    for(const label of ['Casa','Trabajo']){
+     const storageKey='favorite:'+label;
+     for(const field of ['origin','dest']){
+      const b=document.createElement('button');b.type='button';
+      b.textContent=label+' como '+(field==='origin'?'origen':'destino');
+      b.onclick=()=>{
+       if(auth.currentUser?.uid!==uid)return;
+       const value=load(storageKey);
+       if(!value)return say('Primero guardá la dirección de '+label+'.');
+       el(field).value=value;el(field).dispatchEvent(new Event('input',{bubbles:true}));el(field).focus();
+      };favorites.append(b);
+     }
+     const save=document.createElement('button');save.type='button';save.textContent='Guardar destino como '+label;
+     save.onclick=()=>{if(auth.currentUser?.uid!==uid)return;const value=el('dest').value.trim();if(!value)return say('Ingresá primero una dirección de destino.');store(storageKey,value);say(label+' guardado en este dispositivo.');};
+     const remove=document.createElement('button');remove.type='button';remove.textContent='Borrar '+label;
+     remove.onclick=()=>{if(auth.currentUser?.uid!==uid)return;store(storageKey,null);say(label+' eliminado.');};
+     favorites.append(save,remove);
+    }
+   }
+   nameInput.onchange=()=>{
+    if(user&&!user.isAnonymous&&auth.currentUser?.uid===uid)store('passengerName',nameInput.value.trim()||null);
+   };
    if(!user?.isAnonymous)el('guestPhone').setCustomValidity('');
    if (!user) return;
    el('passAuth').hidden = !user.isAnonymous;
