@@ -6,6 +6,7 @@ const isDriver = Boolean(el('login'));
 const stateClass = state => ({Pendiente:'pending',Confirmado:'confirmed',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
 const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
 const say = (message,state) => { el('feedback').textContent = message; paintState(el('feedback'),state); };
+if(isDriver)el('voiceAssistant').onclick=()=>say('El micrófono está listo. Ingresá a la central para consultar la recaudación del turno.');
 
 // Instalación y enlace compartible; el navegador confirma la instalación.
 let installPrompt;

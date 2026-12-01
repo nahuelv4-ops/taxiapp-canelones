@@ -4,11 +4,13 @@ import {readFile} from 'node:fs/promises';
 const [html,passengers,live,sw,hosting]=await Promise.all([
  readFile('conductor.html','utf8'),readFile('pasajeros.html','utf8'),readFile('live.js','utf8'),readFile('sw.js','utf8'),readFile('firebase.json','utf8')
 ]);
-assert.match(html,/id="voiceAssistant"[^>]*>Asistente de voz</);
+assert.match(html,/id="voiceAssistant"[^>]*>🎤 Asistente de voz</);
+assert.match(html,/class="voice-assistant"/);
+assert.ok(html.indexOf('id="voiceAssistant"')<html.indexOf('id="login"'),'El micrófono debe existir antes del formulario y fuera del panel autenticado.');
 assert.match(live,/el\('voiceAssistant'\)\.onclick=runVoiceAssistant/);
 assert.match(live,/updateViaCache:'none'/);
 assert.doesNotMatch(passengers,/serviceWorker\.register/);
-assert.match(sw,/taxiapp-shell-v13/);
+assert.match(sw,/taxiapp-shell-v14/);
 assert.match(sw,/self\.skipWaiting\(\)/);
 assert.match(sw,/clients\.claim\(\)/);
 assert.match(sw,/cache:'no-store'/);
