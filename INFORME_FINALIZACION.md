@@ -12,19 +12,23 @@ Fecha inicial: 30/11/2026. Última actualización: 02/12/2026. Rama: `desarrollo
 - Cierre atómico, control de cobro duplicado, resumen de turno y CSV para LibreOffice. El fiado no cobrado queda identificado como descuento exclusivo de la entrega a la empresa.
 - Reglas de privacidad, una sola carrera activa, agenda y cierres probadas con el emulador de Firestore.
 - Caché PWA renovada (`taxiapp-shell-v20`), reserva activa prioritaria en pasajeros, rumbo inicial reforzado, versión/canal visibles, actualización manual, geocodificación automática, marcadores `R` azul/`D` verde y avisos según capacidades del sistema.
-- El servidor comunitario de OSRM solo queda permitido en localhost o canales de vista previa. La versión de producción no lo usa sin configurar un proveedor autorizado.
+- FOSSGIS está habilitado en producción bajo su política de uso liviano, con atribución, enlace de corrección y límite local de una solicitud cada 1,1 segundos. `TAXI_ROUTING_URL` permite reemplazarlo por un proveedor propio.
+
+## Verificado físicamente en dos celulares
+
+- Confirmado por el usuario el 02/12/2026: aceptación del viaje, sincronización de estados entre pasajero y central, reserva activa prioritaria, GPS del conductor, sentido correcto de la primera calle, `En camino`, `Estoy en la puerta`, `Pasajero a bordo` y `Finalizar y cobrar`.
+- No se realizó ni simuló una acreditación de pago.
 
 Comandos superados: `npm test`, comprobación de sintaxis de todos los módulos y `sh build.sh`.
 
 ## Pendiente antes de publicar definitivamente
 
-1. Autenticar Firebase CLI con la cuenta titular, desplegar reglas y crear el canal de prueba. La máquina de trabajo no tiene una sesión válida; no se intentó activar facturación.
-2. Probar de punta a punta con ambos celulares: permisos GPS/avisos, pantalla bloqueada, instalación, cambio a apps de pago, pérdida de red y caché.
-3. Configurar un endpoint OSRM/Valhalla propio o contratado que autorice el uso comercial. Sin él, producción conserva mapa y distancia manual, pero no ofrece rutas por calles ni navegación giro a giro.
-4. Configurar VAPID y ejecutar una sola instancia de `avisos/central.js` en una PC confiable. Con la PC apagada no se emiten avisos push, aunque Firestore conserva los estados.
-5. Vincular Mercado Pago Uruguay mediante credenciales privadas y pruebas. No hay cobros reales habilitados.
-6. Confirmar habilitación y tarifa comercial de POS, Handy Tap y OCA Blue. Permanecen desactivables desde la central.
-7. Validar más tickets reales, normativa y franja nocturna antes de usar la calibración privada para cotizar o cobrar.
+1. Probar avisos push con pantalla bloqueada y confirmar VAPID/emisor privado; con la PC apagada no se emiten avisos, aunque Firestore conserva los estados.
+2. Probar reinstalación PWA limpia, pérdida de red, recuperación de sesión y actualización desde una versión antigua.
+3. Vincular Mercado Pago Uruguay únicamente en sandbox y con credenciales privadas. No hay cobros reales habilitados.
+4. Confirmar habilitación y tarifa comercial de POS, Handy Tap y OCA Blue. Permanecen desactivables desde la central.
+5. Validar más tickets reales, normativa y franja nocturna antes de usar la calibración privada para cotizar o cobrar.
+6. Evaluar a largo plazo un servidor OSRM/Valhalla propio si el volumen supera el uso liviano admitido por FOSSGIS.
 
 ## Costos y límites conocidos
 

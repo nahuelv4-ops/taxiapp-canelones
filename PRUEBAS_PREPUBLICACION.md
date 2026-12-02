@@ -50,16 +50,17 @@ Observaciones aportadas por el conductor: 800 m = $104, 900 m = $116. El compara
 
 ## Reanudación desde paso 48 (02/12/2026)
 
-- Corregida la discrepancia entre documentación y `routing.js`: FOSSGIS queda disponible solo en localhost y canales Firebase de vista previa (`--`). En el dominio definitivo la navegación por calles exige `TAXI_ROUTING_URL` autorizado.
-- Las rutas iniciadas con el taxi en movimiento incluyen rumbo GPS con tolerancia de 60° para reducir el ajuste a una calzada o sentido incorrectos. El motor OSRM conserva las restricciones de sentido de OpenStreetMap; el conductor debe respetar señalización y reportar datos cartográficos incorrectos.
-- Botón GPS revisado para las etiquetas `En camino`, `Estoy en la puerta`, `Pasajero a bordo` y `Finalizar y cobrar`; queda pendiente la prueba real en navegador y dos celulares antes de publicar definitivamente.
+- FOSSGIS quedó habilitado en live bajo su política de uso liviano, con atribución, enlace de corrección y cola máxima de una solicitud cada 1,1 segundos. Sigue siendo reemplazable mediante `TAXI_ROUTING_URL`.
+- Las rutas iniciadas con el taxi en movimiento incluyen rumbo GPS o rumbo derivado de dos posiciones, tolerancia de 45° y `continue_straight`. El conductor debe respetar la señalización y reportar datos cartográficos incorrectos.
+- Botón GPS verificado en dos celulares para `En camino`, `Estoy en la puerta`, `Pasajero a bordo` y `Finalizar y cobrar`.
 - Añadidos favoritos Casa y Trabajo, guardados sólo en el dispositivo y aplicables como recogida o destino.
 - El repositorio no contiene todavía un QR verificable; generarlo únicamente con la URL definitiva aprobada.
-- Caché de aplicación actualizada a `taxiapp-shell-v16`.
+- Caché de aplicación actualizada a `taxiapp-shell-v20`.
 - Prueba funcional de navegador local superada sin Firestore: el botón permaneció visible y operativo minimizado y ampliado durante `Aceptado` → `En camino` → `En puerta` → `En curso`; la acción final abrió el cierre simulado sin registrar cobro.
 - Búsqueda automática observada con sugerencias Photon después de escribir; favoritos Casa/Trabajo guardados y reutilizados localmente en recogida y destino.
-- Canal temporal desplegado sin tocar `live`, reglas ni facturación: `https://taxiapp-canelones--prueba-gps-48-6c9gm51t.web.app` (vence 09/12/2026). Verificados HTTP 200, `taxiapp-shell-v16`, favoritos y cabeceras `no-cache`/`no-store`.
-- Pendiente imprescindible: prueba real con dos celulares de sincronización pasajero/central, GPS físico, rutas y sentido de circulación, voz, recálculo, sesión, pantalla bloqueada, instalación, pagos no reales y cierre de turno. No publicar definitivamente hasta completarla.
+- Canal temporal y canal live desplegados sin modificar facturación: `https://taxiapp-canelones--prueba-gps-48-6c9gm51t.web.app` y `https://taxiapp-canelones.web.app`. Verificados HTTP 200, `taxiapp-shell-v20` y cabeceras de revalidación.
+- Prueba real de dos celulares confirmada por el usuario el 02/12/2026: sincronización pasajero/central, aceptación, reserva activa arriba, GPS físico, sentido inicial corregido, `En camino`, `Estoy en la puerta`, `Pasajero a bordo` y `Finalizar y cobrar`, sin cobro real.
+- Siguen pendientes como pruebas separadas: avisos con pantalla bloqueada, reinstalación PWA limpia, pérdida de conexión y validación en sandbox de los medios de pago.
 - Al promover a live el 02/12/2026 se detectó que la ruta `/` conservaba el caché predeterminado de una hora. Se añadió una cabecera específica `no-cache, max-age=0, must-revalidate` para que la portada reciba las actualizaciones igual que los HTML internos.
 - Tras observar instalaciones que todavía mostraban pantallas anteriores, se añadió el identificador visible `LIVE/PRUEBA/LOCAL · versión 17` y el botón `Buscar actualización`. Este botón fuerza la comprobación del service worker y recarga con `appv=17`, permitiendo detectar instalaciones hechas desde un canal temporal y renovar archivos antiguos.
 - Las capturas del 02/12/2026 mostraron un solo marcador y precio sin calcular: las direcciones podían quedar como texto sin coordenadas y live no tenía proveedor. La versión 18 geocodifica automáticamente al revisar el pedido, exige ambos puntos y habilita FOSSGIS en live con atribución, enlace de corrección y cola máxima de una solicitud cada 1,1 segundos. Sin APIs pagas.
