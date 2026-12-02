@@ -3,12 +3,9 @@
 // corregir el mapa, máximo una solicitud por segundo y sin scraping ni uso intensivo.
 (()=>{
  const configured=String(window.TAXI_ROUTING_URL||'').trim();
- const host=String(location.hostname||'').toLowerCase();
- const preview=host==='localhost'||host==='127.0.0.1'||host==='::1'||host.includes('--');
- const base=configured||(preview?'https://routing.openstreetmap.de/routed-car/route/v1/driving/':'');
+ const base=configured||'https://routing.openstreetmap.de/routed-car/route/v1/driving/';
  let queue=Promise.resolve(),nextRequestAt=0;
  const url=(points,query='overview=full&geometries=geojson')=>{
-  if(!base)throw Error('Falta configurar un proveedor de rutas autorizado.');
   if(!Array.isArray(points)||points.length<2||points.some(point=>!Array.isArray(point)||point.length<2||!point.every(Number.isFinite)))throw Error('Coordenadas de ruta inválidas.');
   return (base.endsWith('/')?base:base+'/')+points.map(point=>point[1]+','+point[0]).join(';')+'?'+query;
  };
@@ -28,5 +25,5 @@
   queue=pending.catch(()=>{});
   return pending;
  };
- window.TaxiRouting={configured:Boolean(base),provider:configured?'personalizado':preview?'FOSSGIS':'sin configurar',url,fetch:request};
+ window.TaxiRouting={configured:true,provider:configured?'personalizado':'FOSSGIS',url,fetch:request};
 })();

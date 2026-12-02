@@ -11,7 +11,7 @@ Fecha inicial: 30/11/2026. Última actualización: 02/12/2026. Rama: `desarrollo
 - GPS integrado de dos etapas, geocerca, confirmación manual, voz, aviso de giro, recálculo, precisión, cooldown, Wake Lock, tema nocturno y recuperación del viaje.
 - Cierre atómico, control de cobro duplicado, resumen de turno y CSV para LibreOffice. El fiado no cobrado queda identificado como descuento exclusivo de la entrega a la empresa.
 - Reglas de privacidad, una sola carrera activa, agenda y cierres probadas con el emulador de Firestore.
-- Caché PWA renovada (`taxiapp-shell-v17`), versión/canal visibles, actualización manual verificable y avisos con vibración/sonido según capacidades y permisos del sistema.
+- Caché PWA renovada (`taxiapp-shell-v18`), versión/canal visibles, actualización manual verificable, geocodificación automática al revisar y avisos con vibración/sonido según capacidades y permisos del sistema.
 - El servidor comunitario de OSRM solo queda permitido en localhost o canales de vista previa. La versión de producción no lo usa sin configurar un proveedor autorizado.
 
 Comandos superados: `npm test`, comprobación de sintaxis de todos los módulos y `sh build.sh`.

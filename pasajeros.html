@@ -89,26 +89,34 @@ const lookupVersion={origin:0,dest:0};
 function clearSuggestions(k){
  ++lookupVersion[k];$(k+'Choices').replaceChildren();
 }
+function featureAddress(f){
+ const p=f?.properties,coords=f?.geometry?.coordinates;
+ if(p?.countrycode?.toUpperCase()!=='UY'||!Array.isArray(coords)||!coords.every(Number.isFinite))return null;
+ const label=[p.name,[p.street,p.housenumber].filter(Boolean).join(' '),p.city||p.district,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ');
+ return label?{label,point:[coords[1],coords[0]]}:null;
+}
+async function findAddresses(address,limit=6){
+ const url=new URL('https://photon.komoot.io/api/');
+ url.search=new URLSearchParams({q:address,lat:'-34.5252',lon:'-56.2806',limit:String(limit),bbox:'-58.44,-35.06,-53.05,-30.08'});
+ const res=await fetch(url,{signal:AbortSignal.timeout(9000)});if(!res.ok)throw Error();
+ return (await res.json()).features?.map(featureAddress).filter(Boolean)||[];
+}
+async function resolvePoint(k){
+ if(points[k])return true;const address=$(k).value.trim();if(address.length<3)return false;
+ try{const item=(await findAddresses(address,1))[0];if(!item)return false;if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=item.point;$(k).value=item.label;$('km').value='';return true}catch{return false}
+}
 async function suggest(k){
  const address=$(k).value.trim();
  if(address.length<3 || points[k])return;
  const version=++lookupVersion[k], box=$(k+'Choices');
  box.textContent='Buscando dirección…';
  try{
-  const url=new URL('https://photon.komoot.io/api/');
-  url.search=new URLSearchParams({q:address,lat:'-34.5252',lon:'-56.2806',limit:'6',bbox:'-58.44,-35.06,-53.05,-30.08'});
-  const res=await fetch(url,{signal:AbortSignal.timeout(9000)});
-  if(!res.ok)throw Error();
-  const data=await res.json();
+  const items=await findAddresses(address);
   if(version!==lookupVersion[k]||points[k]||$(k).value.trim()!==address)return;
   box.replaceChildren();
-  for(const f of data.features||[]){
-   const p=f.properties,coords=f.geometry?.coordinates;
-   if(p?.countrycode?.toUpperCase()!=='UY'||!Array.isArray(coords)||!coords.every(Number.isFinite))continue;
-   const label=[p.name,[p.street,p.housenumber].filter(Boolean).join(' '),p.city||p.district,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ');
-   if(!label)continue;
-   const b=document.createElement('button');b.type='button';b.textContent=label;
-   b.onclick=()=>{if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=[coords[1],coords[0]];$(k).value=label;$('km').value='';refresh();};
+  for(const item of items){
+   const b=document.createElement('button');b.type='button';b.textContent=item.label;
+   b.onclick=()=>{if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=item.point;$(k).value=item.label;$('km').value='';refresh();};
    box.append(b);
   }
   if(!box.children.length)box.textContent='Sin coincidencias. Marcá el punto en el mapa o ingresá los kilómetros.';
@@ -128,10 +136,14 @@ $('gps').onclick=()=>{const id=++gpsRevision;const fail=()=>{if(id===gpsRevision
  navigator.geolocation.getCurrentPosition(p=>{if(id!==gpsRevision)return;setPoint('origin',p.coords.latitude,p.coords.longitude);map?.setView(points.origin,16)},fail,{timeout:9000,enableHighAccuracy:true})};
 function updateTime(){const scheduled=$('when').value==='Reservar';$('dateBox').hidden=!scheduled;$('date').required=scheduled;$('date').setCustomValidity('');$('estimate').textContent=quote();hideReview()}
 $('when').onchange=updateTime;$('date').oninput=updateTime;$('tariff').onchange=updateTime;$('order').addEventListener('input',hideReview);
-$('order').onsubmit=e=>{e.preventDefault();
+$('order').onsubmit=async e=>{e.preventDefault();
  for(const k of ['origin','dest','passenger'])if(!$(k).value.trim()){$(k).setCustomValidity('Completá este campo.');$(k).reportValidity();$(k).setCustomValidity('');return}
  const scheduled=$('when').value==='Reservar';
  if(scheduled&&!(new Date($('date').value+'-03:00')>new Date())){$('date').setCustomValidity('Elegí una hora futura en Uruguay.');$('date').reportValidity();return}
+ const prepare=$('prepare');prepare.disabled=true;prepare.textContent='Ubicando direcciones…';
+ const located=await Promise.all(['origin','dest'].map(resolvePoint));
+ if(!located.every(Boolean)){prepare.disabled=false;prepare.textContent='Revisar pedido';$('notice').textContent='No pudimos ubicar una dirección. Elegí una sugerencia o marcá el punto en el mapa.';return}
+ await refresh();prepare.disabled=false;prepare.textContent='Revisar pedido';
  const rows=[scheduled?'Reserva para '+$('date').value.replace('T',' ')+' (Uruguay)':$('when').value==='Próximo turno'?'Taxi para el próximo turno':'Taxi para ahora','Pasajero: '+$('passenger').value.trim()];
  for(const k of Object.keys(points)){rows.push((k==='origin'?'Recogida: ':'Destino: ')+$(k).value.trim());if(points[k])rows.push('https://www.google.com/maps/search/?api=1&query='+points[k].join(','))}
  if($('reference').value.trim())rows.push('Referencia/contacto: '+$('reference').value.trim());
