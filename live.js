@@ -3,6 +3,8 @@ import {bookingKind,bookingTime,canStartScheduled,scheduleSlots} from './schedul
 import {closeForm,csv,shiftSummary,whatsappLink,locationMessage} from './shift.mjs';
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
+const APP_VERSION='17';
+const APP_CHANNEL=location.hostname.includes('--')?'PRUEBA':location.hostname==='taxiapp-canelones.web.app'?'LIVE':'LOCAL';
 const stateClass = state => ({Pendiente:'pending',Confirmado:'confirmed',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
 const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
 const say = (message,state) => { el('feedback').textContent = message; paintState(el('feedback'),state); };
@@ -12,7 +14,9 @@ if(isDriver)el('voiceAssistant').onclick=()=>say('El micrófono está listo. Ing
 let installPrompt;
 const installButton=document.createElement('button');installButton.type='button';installButton.textContent='Instalar TaxiApp';
 const shareButton=document.createElement('button');shareButton.type='button';shareButton.textContent='Compartir TaxiApp';
-const toolsBar=document.createElement('div');toolsBar.className='app-tools';toolsBar.append(installButton,shareButton);document.body.prepend(toolsBar);
+const updateButton=document.createElement('button');updateButton.type='button';updateButton.textContent='Buscar actualización';
+const versionLabel=document.createElement('strong');versionLabel.className='app-version';versionLabel.textContent=APP_CHANNEL+' · versión '+APP_VERSION;
+const toolsBar=document.createElement('div');toolsBar.className='app-tools';toolsBar.append(versionLabel,installButton,shareButton,updateButton);document.body.prepend(toolsBar);
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
 if(matchMedia('(display-mode: standalone)').matches)installButton.hidden=true;
@@ -44,6 +48,14 @@ const registration = navigator.serviceWorker ? (async()=>{
  sessionStorage.removeItem('taxiapp:sw-reload');
  return worker;
 })().catch(() => null) : null;
+updateButton.onclick=async()=>{
+ if(!navigator.onLine)return say('Sin conexión. Conectate a internet para actualizar.');
+ updateButton.disabled=true;updateButton.textContent='Actualizando…';
+ try{
+  const worker=await registration;await worker?.update();worker?.waiting?.postMessage({type:'SKIP_WAITING'});
+  const url=new URL(location.href);url.searchParams.set('appv',APP_VERSION);location.replace(url);
+ }catch{say('No se pudo actualizar. Cerrá la app, abrila con internet y reintentá.');updateButton.disabled=false;updateButton.textContent='Buscar actualización';}
+};
 el('alerts').onclick = async () => {
  if (!registration || !window.Notification) return say('Este navegador admite avisos dentro de la app.');
  const permission = await Notification.requestPermission();

@@ -23,7 +23,7 @@
 #liveStatus[data-taxi-state],#feedback[data-taxi-state]:not([data-taxi-state="neutral"]){padding:.65rem;border-radius:8px;font-weight:700}
 #availability[data-taxi-state]{font-weight:700}
 
-.app-tools{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;padding:.6rem}.app-tools button{min-height:44px}
+.app-tools{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;align-items:center;padding:.6rem}.app-tools button{min-height:44px}.app-version{padding:.45rem .7rem;border:1px solid #64748b;border-radius:999px;background:#202629;color:#ffd34c}
 
 /* El mapa se conserva abierto al minimizar, sin bloquear las reservas. */
 .taxi-map-panel[open]{position:fixed;inset:auto 0 1rem auto;margin:0 auto;left:0;z-index:2000;box-sizing:border-box;box-shadow:0 8px 32px #0008}
