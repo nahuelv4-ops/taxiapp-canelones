@@ -6,6 +6,11 @@ export const haversine=(a,b)=>{
  return 12742000*Math.asin(Math.sqrt(Math.min(1,h)));
 };
 export const point=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)?[p.latitude,p.longitude]:null;
+export const bearing=(a,b)=>{
+ if(!a||!b)return null;const k=Math.PI/180,p1=a[0]*k,p2=b[0]*k,d=(b[1]-a[1])*k;
+ const y=Math.sin(d)*Math.cos(p2),x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(d);
+ return (Math.atan2(y,x)/k+360)%360;
+};
 export function projection(p,coords){
  let best={distance:Infinity,along:0},total=0;
  const scale=Math.cos(p[0]*Math.PI/180)*111195;
@@ -36,7 +41,7 @@ export function instruction(step){
  return 'Girá '+(dir||'según el mapa')+road;
 }
 export const actionLabel=state=>({Aceptado:'En camino','En camino':'Estoy en la puerta','En puerta':'Pasajero a bordo','En curso':'Finalizar y cobrar'})[state]||'Pasajero a bordo';
-export const routingOptions=heading=>'overview=full&geometries=geojson&steps=true'+(Number.isFinite(heading)?'&bearings='+Math.round((heading%360+360)%360)+',60;':'');
+export const routingOptions=heading=>'overview=full&geometries=geojson&steps=true'+(Number.isFinite(heading)?'&bearings='+Math.round((heading%360+360)%360)+',45;&continue_straight=true':'');
 export const RECALC_MS=12000;
 export const validFix=c=>Number.isFinite(c?.latitude)&&Number.isFinite(c?.longitude)&&Number.isFinite(c?.accuracy)&&c.accuracy<=50;
 export function nightMap(date=new Date()){const m=date.getHours()*60+date.getMinutes();return m>=1170||m<390;}
@@ -53,7 +58,7 @@ export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage
  L.circle(pickup,{radius:35,color:'#2563EB',fillOpacity:.08}).addTo(map);
  const marker=L.circleMarker(pickup,{radius:9,color:'#222',fillColor:'#ffd34c',fillOpacity:1}).addTo(map);
  let stage=ride.state==='En curso'||restoredStage===2?2:1,closed=false,voice=voiceEnabled,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,initial1=null,initial2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
- let lock=null,lockPending=false,lastFixAt=0,nightTimer=null,heading=null;
+ let lock=null,lockPending=false,lastFixAt=0,nightTimer=null,heading=null,headingDirty=false;
  async function keepAwake(){if(closed||lockPending||lock||document.visibilityState!=='visible'||!navigator.wakeLock)return;lockPending=true;try{const acquired=await navigator.wakeLock.request('screen');if(closed){await acquired.release();return;}lock=acquired;lock.addEventListener('release',()=>{if(lock===acquired)lock=null;});}catch{}finally{lockPending=false;}}
  const visibility=()=>{if(document.visibilityState==='visible')void keepAwake();};
  document.addEventListener('visibilitychange',visibility);void keepAwake();
@@ -78,26 +83,28 @@ export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage
   return r;
  }
  function line(old,r,color){if(old)map.removeLayer(old);return r?L.polyline(r.coords,{color,weight:6,opacity:.9}).addTo(map):null;}
- async function refresh(recalc=false){
-  if(closed||!latest||busy||(recalc&&Date.now()-lastFetch<RECALC_MS))return;
-  busy=true;lastFetch=Date.now();const version=++revision,currentStage=stage,from=latest.slice();
+ async function refresh(recalc=false,force=false){
+  if(closed||!latest||busy||(recalc&&!force&&Date.now()-lastFetch<RECALC_MS))return;
+  busy=true;lastFetch=Date.now();const version=++revision,currentStage=stage,from=latest.slice(),direction=heading;if(Number.isFinite(direction))headingDirty=false;
   controller=new AbortController();const request=controller,timer=setTimeout(()=>request.abort(),12000);
   if(recalc)speak('Recalculando ruta');
   try{
-   const [a,b]=currentStage===1?await Promise.all([route(from,pickup,request.signal,heading),r2?Promise.resolve(r2):route(pickup,destination,request.signal)]):[null,await route(from,destination,request.signal,heading)];
+   const [a,b]=currentStage===1?await Promise.all([route(from,pickup,request.signal,direction),r2?Promise.resolve(r2):route(pickup,destination,request.signal)]):[null,await route(from,destination,request.signal,direction)];
    if(closed||version!==revision||currentStage!==stage)return;
    r1=a;r2=b;if(currentStage===1){initial1=a;initial2=b;}blue=line(blue,a,'#2563EB');green=line(green,b,'#16A34A');announced.clear();progress=0;off=0;
    if(!framed){const points=[...(a?.coords||[]),...b.coords];map.fitBounds(L.latLngBounds(points),{padding:[20,20],maxZoom:16});framed=true;}
    q('[data-instruction]').textContent='Ruta actualizada.';render();
   }catch{if(!closed&&version===revision)q('[data-instruction]').textContent='No se pudo actualizar la ruta. Usá la señalización y reintentá con conexión.';}
-  finally{clearTimeout(timer);busy=false;if(!closed&&currentStage!==stage)void refresh();}
+  finally{clearTimeout(timer);busy=false;if(!closed&&currentStage!==stage)void refresh();else if(!closed&&headingDirty)void refresh(true,true);}
  }
  function advance(){
   if(stage===2)return;stage=2;onStage?.(2);revision++;controller?.abort();if(blue)map.removeLayer(blue);blue=null;r1=null;announced.clear();progress=0;off=0;render();speak('Llegaste al punto de recogida. Confirmá pasajero a bordo.');if(!busy)void refresh();
  }
  function position(pos){
-  if(closed||!validFix(pos.coords))return;latest=[pos.coords.latitude,pos.coords.longitude];lastFixAt=Date.now();accuracy=pos.coords.accuracy;marker.setLatLng(latest);
+  if(closed||!validFix(pos.coords))return;const previous=latest,previousHeading=heading;latest=[pos.coords.latitude,pos.coords.longitude];lastFixAt=Date.now();accuracy=pos.coords.accuracy;marker.setLatLng(latest);
   if(accuracy<=35&&Number.isFinite(pos.coords.heading)&&Number.isFinite(pos.coords.speed)&&pos.coords.speed>=1.5)heading=pos.coords.heading;
+  else if(accuracy<=35&&previous){const moved=haversine(previous,latest);if(moved>=5&&moved<=100)heading=bearing(previous,latest);}
+  if(!Number.isFinite(previousHeading)&&Number.isFinite(heading)){headingDirty=true;if(!busy)void refresh(true,true);}
   if(stage===1&&accuracy<=25&&haversine(latest,pickup)<=35)advance();
   const r=stage===1?r1:r2;
   if(!r){if(Date.now()-lastFetch>=RECALC_MS)void refresh();}

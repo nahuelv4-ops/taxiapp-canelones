@@ -3,7 +3,7 @@ import {bookingKind,bookingTime,canStartScheduled,scheduleSlots} from './schedul
 import {closeForm,csv,shiftSummary,whatsappLink,locationMessage} from './shift.mjs';
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
-const APP_VERSION='19';
+const APP_VERSION='20';
 const APP_CHANNEL=location.hostname.includes('--')?'PRUEBA':location.hostname==='taxiapp-canelones.web.app'?'LIVE':'LOCAL';
 const stateClass = state => ({Pendiente:'pending',Confirmado:'confirmed',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
 const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
@@ -17,6 +17,7 @@ const shareButton=document.createElement('button');shareButton.type='button';sha
 const updateButton=document.createElement('button');updateButton.type='button';updateButton.textContent='Buscar actualización';
 const versionLabel=document.createElement('strong');versionLabel.className='app-version';versionLabel.textContent=APP_CHANNEL+' · versión '+APP_VERSION;
 const toolsBar=document.createElement('div');toolsBar.className='app-tools';toolsBar.append(versionLabel,installButton,shareButton,updateButton);document.body.prepend(toolsBar);
+if(!isDriver){const orderSection=el('order')?.closest('section'),ridesSection=el('rides')?.closest('section');if(orderSection&&ridesSection)orderSection.parentElement.insertBefore(ridesSection,orderSection);}
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
 if(matchMedia('(display-mode: standalone)').matches)installButton.hidden=true;
@@ -370,7 +371,7 @@ onBoard:async()=>{
    const amount=ride.trip?.cents!=null?fareText(ride.trip.cents):legacy?.[0];
    body.textContent = amount?ride.summary.split('\n').filter(line=>!line.startsWith('Precio estimado:')&&!line.startsWith('Importe a confirmar')&&!line.includes('$U')).join('\n'):ride.summary;
    const row=document.createElement('details'), heading=document.createElement('summary'), badge=document.createElement('span'), routeLabel=document.createElement('small');
-   row.dataset.id=item.id;row.open=opened.has(item.id);
+   row.dataset.id=item.id;row.open=opened.has(item.id)||(!isDriver&&Object.hasOwn(steps,ride.state));
    const terminal=['Finalizado','Rechazado','Cancelado'].includes(ride.state);
    badge.className='state '+stateClass(ride.state);
    badge.textContent=ride.state;
@@ -523,7 +524,8 @@ if(/recaud|turno|cobrad/i.test(transcript)){
    const method=el('payment').value;
    el('payNote').textContent=method==='OCA Blue'?'Cuando el conductor acepte el viaje, verás el importe y la cuenta OCA Blue en Mis reservas.':method==='Handy Tap'?'Pagás en el taxi acercando tu tarjeta o celular al dispositivo del conductor.':method==='Mercado Pago'?'Después de que el conductor acepte la reserva podrás abrir el cobro seguro en pesos.':'';
   };
-  let hasHistory=false, historyReady=false;
+  let hasHistory=false, historyReady=false,passengerActiveState=null;
+  const renderPassengerStatus=()=>{if(isDriver)return;const node=el('liveStatus');if(passengerActiveState){const label=({Aceptado:'aceptado por el conductor','En camino':'el conductor está en camino','En puerta':'el conductor está en la puerta','En curso':'pasajero a bordo'})[passengerActiveState]||passengerActiveState;node.textContent='Tu viaje: '+label+'. Seguí la reserva activa arriba.';paintState(node,passengerActiveState);}else{node.textContent='Taxi: '+taxiMode+(taxiMode==='Ocupado'?' · Podés solicitar el próximo turno o reservar para más tarde. La hora se confirma con el conductor.':'');paintState(node,taxiMode);}};
   if(!isDriver)listeners.push(onSnapshot(doc(db,'settings','payments'),snap=>{
    const config=snap.data();
    const available=config?.enabled===true && Date.now()-config.heartbeat<180000;
@@ -539,7 +541,7 @@ if(/recaud|turno|cobrad/i.test(transcript)){
    if (isDriver) {
     el('availability').value = value?.mode || 'Fuera de servicio';
     el('availability').disabled = Boolean(value?.trip);
-   } else el('liveStatus').textContent = 'Taxi: '+taxiMode+(taxiMode==='Ocupado'?' · Podés solicitar el próximo turno o reservar para más tarde. La hora se confirma con el conductor.':'');
+   } else renderPassengerStatus();
    if(isDriver&&lastRides)showRides(lastRides);
   },failure));
   listeners.push(onSnapshot(isDriver ? rides : query(rides,where('owner','==',user.uid)),{includeMetadataChanges:true},snap => {
@@ -550,7 +552,7 @@ if(/recaud|turno|cobrad/i.test(transcript)){
      if (!isDriver && old && old !== state) alertChange(state==='Aceptado' && item.doc.data().paymentMethod==='OCA Blue'?'Reserva confirmada. Revisá la transferencia OCA Blue en Mis reservas.':'Tu reserva: '+state+'.',state);
     }
    }
-   hasHistory=!snap.empty;historyReady=true;
+   hasHistory=!snap.empty;historyReady=true;if(!isDriver){passengerActiveState=snap.docs.map(item=>item.data().state).find(state=>Object.hasOwn(steps,state))||null;renderPassengerStatus();}
    if(!isDriver && auth.currentUser?.isAnonymous && hasHistory) say('Ya usaste tu viaje de invitado. Creá tu cuenta para reservar otro.');
    previous = new Map(snap.docs.map(item => [item.id,item.data().state]));
    showRides(snap);
