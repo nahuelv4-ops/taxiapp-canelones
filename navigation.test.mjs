@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {haversine,projection,nextBookings,instruction} from './navigation.mjs';
+import {haversine,projection,nextBookings,instruction,actionLabel,routingOptions} from './navigation.mjs';
 const start=[-34.5252,-56.2806],end=[-34.5152,-56.2806];
 assert.equal(haversine(start,start),0);
 assert.ok(haversine(start,end)>1100&&haversine(start,end)<1120);
@@ -15,4 +15,7 @@ assert.deepEqual(nextBookings(docs,start,now,r=>r.when).map(x=>x.doc.id),['near'
 assert.match(instruction({maneuver:{type:'turn',modifier:'left'},name:'Artigas'}),/izquierda.*Artigas/);
 assert.match(instruction({maneuver:{type:'roundabout',exit:2}}),/salida 2/);
 assert.match(instruction({maneuver:{type:'arrive'}}),/Llegar/);
+assert.deepEqual(['Aceptado','En camino','En puerta','En curso'].map(actionLabel),['En camino','Estoy en la puerta','Pasajero a bordo','Finalizar y cobrar']);
+assert.equal(routingOptions(null),'overview=full&geometries=geojson&steps=true');
+assert.match(routingOptions(361),/bearings=1,60;/);
 console.log('GPS: pruebas unitarias correctas (distancia, geocerca, desvío, prioridad, instrucciones).');

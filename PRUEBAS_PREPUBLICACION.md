@@ -47,3 +47,16 @@ Observaciones aportadas por el conductor: 800 m = $104, 900 m = $116. El compara
 - Las reglas conservan compatibilidad de creación con la versión pública anterior durante la prueba, para que el despliegue de reglas no interrumpa solicitudes existentes.
 - OSRM comunitario se limita a localhost y canales `--` de vista previa. Producción exige `TAXI_ROUTING_URL`; no publicar definitivamente sin proveedor autorizado o servidor propio accesible por HTTPS.
 - Pendiente por bloqueo externo: Firebase CLI requiere iniciar sesión del titular. Después: canal de prueba, prueba real en dos celulares, VAPID/emisor privado y proveedor de rutas. No se activó Blaze ni se realizó ningún cobro.
+
+## Reanudación desde paso 48 (02/12/2026)
+
+- Corregida la discrepancia entre documentación y `routing.js`: FOSSGIS queda disponible solo en localhost y canales Firebase de vista previa (`--`). En el dominio definitivo la navegación por calles exige `TAXI_ROUTING_URL` autorizado.
+- Las rutas iniciadas con el taxi en movimiento incluyen rumbo GPS con tolerancia de 60° para reducir el ajuste a una calzada o sentido incorrectos. El motor OSRM conserva las restricciones de sentido de OpenStreetMap; el conductor debe respetar señalización y reportar datos cartográficos incorrectos.
+- Botón GPS revisado para las etiquetas `En camino`, `Estoy en la puerta`, `Pasajero a bordo` y `Finalizar y cobrar`; queda pendiente la prueba real en navegador y dos celulares antes de publicar definitivamente.
+- Añadidos favoritos Casa y Trabajo, guardados sólo en el dispositivo y aplicables como recogida o destino.
+- El repositorio no contiene todavía un QR verificable; generarlo únicamente con la URL definitiva aprobada.
+- Caché de aplicación actualizada a `taxiapp-shell-v16`.
+- Prueba funcional de navegador local superada sin Firestore: el botón permaneció visible y operativo minimizado y ampliado durante `Aceptado` → `En camino` → `En puerta` → `En curso`; la acción final abrió el cierre simulado sin registrar cobro.
+- Búsqueda automática observada con sugerencias Photon después de escribir; favoritos Casa/Trabajo guardados y reutilizados localmente en recogida y destino.
+- Canal temporal desplegado sin tocar `live`, reglas ni facturación: `https://taxiapp-canelones--prueba-gps-48-6c9gm51t.web.app` (vence 09/12/2026). Verificados HTTP 200, `taxiapp-shell-v16`, favoritos y cabeceras `no-cache`/`no-store`.
+- Pendiente imprescindible: prueba real con dos celulares de sincronización pasajero/central, GPS físico, rutas y sentido de circulación, voz, recálculo, sesión, pantalla bloqueada, instalación, pagos no reales y cierre de turno. No publicar definitivamente hasta completarla.

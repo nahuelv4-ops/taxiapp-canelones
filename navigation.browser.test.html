@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba funcional GPS TaxiApp</title>
+<link rel="stylesheet" href="./rides.css">
+<style>body{font:17px system-ui;background:#171d20;color:#fff;margin:0;padding:16px}#events{white-space:pre-wrap}</style>
+</head>
+<body>
+<h1>Prueba funcional GPS TaxiApp</h1>
+<p id="events">Estado inicial: Aceptado</p>
+<script type="module">
+import {createNavigator} from './navigation.mjs';
+
+const layer=()=>({addTo(){return this},bindTooltip(){return this},setLatLng(){return this}});
+window.L={
+ map(element){element.textContent='Mapa de prueba';return{setView(){return this},removeLayer(){},fitBounds(){},invalidateSize(){},remove(){element.textContent='Mapa cerrado'}}},
+ tileLayer:layer,marker:layer,circle:layer,circleMarker:layer,polyline:layer,latLngBounds:points=>points
+};
+Object.defineProperty(navigator,'geolocation',{configurable:true,value:{
+ watchPosition(success){setTimeout(()=>success({coords:{latitude:-34.5252,longitude:-56.2806,accuracy:10,heading:90,speed:5}}),30);return 1},
+ clearWatch(){}
+}});
+window.TaxiRouting={fetch:async points=>({ok:true,json:async()=>({routes:[{distance:1200,duration:240,geometry:{coordinates:points.map(([lat,lon])=>[lon,lat])},legs:[{steps:[{distance:1200,name:'Ruta de prueba',maneuver:{type:'continue',modifier:'straight'}}]}]}]})})};
+
+let ride={state:'Aceptado',trip:{start:{latitude:-34.5252,longitude:-56.2806},end:{latitude:-34.5152,longitude:-56.2806}}};
+const next={Aceptado:'En camino','En camino':'En puerta','En puerta':'En curso'};
+const events=document.querySelector('#events');
+let nav;
+nav=createNavigator({ride,onPosition(){},onStop(){},onStage(){},onAction:async expected=>{
+ if(expected==='En curso'){events.textContent+='\nFinalizar y cobrar: acción de cierre abierta (sin registrar cobro).';return;}
+ ride={...ride,state:next[expected]};nav.update(ride);events.textContent+='\nEstado: '+ride.state;
+}});
+</script>
+</body>
+</html>

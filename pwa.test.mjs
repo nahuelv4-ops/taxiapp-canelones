@@ -10,10 +10,13 @@ assert.ok(html.indexOf('id="voiceAssistant"')<html.indexOf('id="login"'),'El mic
 assert.match(live,/el\('voiceAssistant'\)\.onclick=runVoiceAssistant/);
 assert.match(live,/updateViaCache:'none'/);
 assert.doesNotMatch(passengers,/serviceWorker\.register/);
-assert.match(sw,/taxiapp-shell-v14/);
+assert.match(sw,/taxiapp-shell-v16/);
 assert.match(sw,/self\.skipWaiting\(\)/);
 assert.match(sw,/clients\.claim\(\)/);
 assert.match(sw,/cache:'no-store'/);
 assert.match(hosting,/microphone=\(self\)/);
 assert.match(hosting,/no-cache, no-store, must-revalidate/);
+assert.match(passengers,/id="saveHome"/);
+assert.match(passengers,/id="workDest"/);
+assert.match(passengers,/taxiapp_favorites_v1/);
 console.log('PWA: asistente visible, micrófono propio y actualización automática verificados.');

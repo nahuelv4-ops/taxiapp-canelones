@@ -6,6 +6,7 @@
 <section><h1>¿A dónde vamos?</h1><p id="liveStatus">Disponibilidad: consultar al conductor por WhatsApp.</p><form id="order">
 <small>Buscamos las direcciones que escribís con Photon (OpenStreetMap). Elegí la coincidencia correcta o marcá el punto en el mapa.</small><label for="origin">Punto de recogida</label><input id="origin" maxlength="200" required placeholder="Calle, número y localidad"><div class="row"><div id="originChoices"></div><button type="button" id="gps">Usar mi ubicación</button><button type="button" id="pinOrigin">Marcar origen</button></div>
 <label for="dest">Destino</label><input id="dest" required list="places" maxlength="200" placeholder="Dirección o lugar"><datalist id="places"><option>Plaza 18 de Julio, Canelones</option><option>Hospital de Canelones</option><option>COMECA, Canelones</option><option>Juanicó</option><option>Santa Lucía</option></datalist><div class="row"><div id="destChoices"></div><button type="button" id="pinDest">Marcar destino</button><button type="button" id="swap">Invertir recorrido</button></div>
+<details class="box"><summary>Favoritos Casa y Trabajo</summary><p>Se guardan únicamente en este dispositivo.</p><div class="row"><button type="button" id="saveHome">Guardar recogida como Casa</button><button type="button" id="homeOrigin">Casa como recogida</button><button type="button" id="homeDest">Casa como destino</button></div><div class="row"><button type="button" id="saveWork">Guardar recogida como Trabajo</button><button type="button" id="workOrigin">Trabajo como recogida</button><button type="button" id="workDest">Trabajo como destino</button></div><p id="favoriteStatus" role="status"></p></details>
 <label for="when">¿Cuándo viajás?</label><select id="when"><option>Ahora</option><option>Próximo turno</option><option>Reservar</option></select>
 <div hidden id="dateBox"><label for="date">Fecha y hora de Uruguay</label><input id="date" type="datetime-local"></div>
 <label for="passenger">Tu nombre</label><input id="passenger" autocomplete="given-name" maxlength="70" required>
@@ -34,6 +35,11 @@ const receiver=document.querySelector('meta[name="taxi-whatsapp"]').content;
 const points={origin:null,dest:null},markers={};
 let map,line,route,request,revision=0,gpsRevision=0;
 const historyKey='taxiapp_whatsapp_routes_v1';
+const favoriteKey='taxiapp_favorites_v1';
+function getFavorites(){try{return JSON.parse(localStorage.getItem(favoriteKey))||{}}catch{return {}}}
+function renderFavorites(){const saved=getFavorites();for(const [name,prefix] of [['Casa','home'],['Trabajo','work']])for(const suffix of ['Origin','Dest'])$(prefix+suffix).disabled=!saved[name]}
+function saveFavorite(name){const value=$('origin').value.trim();if(!value){$('favoriteStatus').textContent='Completá primero la recogida.';return}const saved=getFavorites();saved[name]={label:value,point:points.origin};localStorage.setItem(favoriteKey,JSON.stringify(saved));$('favoriteStatus').textContent=name+' guardado en este dispositivo.';renderFavorites()}
+function useFavorite(name,k){const item=getFavorites()[name];if(!item)return;$('km').value='';if(k==='origin')++gpsRevision;clearSuggestions(k);$(k).value=item.label;points[k]=Array.isArray(item.point)&&item.point.length===2?item.point:null;refresh();$('favoriteStatus').textContent=name+' aplicado como '+(k==='origin'?'recogida.':'destino.')}
 function getRoutes(){try{const data=JSON.parse(localStorage.getItem(historyKey));return Array.isArray(data)?data:[]}catch{return []}}
 function historyList(){
  const list=$('history');list.replaceChildren();
@@ -116,6 +122,7 @@ $('km').oninput=()=>{$('estimate').textContent=quote();hideReview();};
 $('swap').onclick=()=>{clearSuggestions('origin');clearSuggestions('dest');++gpsRevision;[points.origin,points.dest]=[points.dest,points.origin];[$('origin').value,$('dest').value]=[$('dest').value,$('origin').value];refresh()};
 function choose(k){$('mode').value=k;$('map').scrollIntoView({block:'center'});$('notice').textContent=map?'Tocá el punto en el mapa.':'Mapa no disponible. Escribí la dirección.'}
 $('pinOrigin').onclick=()=>choose('origin');$('pinDest').onclick=()=>choose('dest');
+$('saveHome').onclick=()=>saveFavorite('Casa');$('saveWork').onclick=()=>saveFavorite('Trabajo');$('homeOrigin').onclick=()=>useFavorite('Casa','origin');$('homeDest').onclick=()=>useFavorite('Casa','dest');$('workOrigin').onclick=()=>useFavorite('Trabajo','origin');$('workDest').onclick=()=>useFavorite('Trabajo','dest');renderFavorites();
 $('gps').onclick=()=>{const id=++gpsRevision;const fail=()=>{if(id===gpsRevision)$('notice').textContent='GPS no disponible. Escribí la dirección o marcala en el mapa.'};
  if(!navigator.geolocation)return fail();$('notice').textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(p=>{if(id!==gpsRevision)return;setPoint('origin',p.coords.latitude,p.coords.longitude);map?.setView(points.origin,16)},fail,{timeout:9000,enableHighAccuracy:true})};

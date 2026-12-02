@@ -1,6 +1,6 @@
 # Informe de finalización técnica
 
-Fecha: 30/11/2026. Rama: `desarrollo/firebase-spark`.
+Fecha inicial: 30/11/2026. Última actualización: 02/12/2026. Rama: `desarrollo/firebase-spark`.
 
 ## Operativo y verificado automáticamente
 
@@ -11,7 +11,7 @@ Fecha: 30/11/2026. Rama: `desarrollo/firebase-spark`.
 - GPS integrado de dos etapas, geocerca, confirmación manual, voz, aviso de giro, recálculo, precisión, cooldown, Wake Lock, tema nocturno y recuperación del viaje.
 - Cierre atómico, control de cobro duplicado, resumen de turno y CSV para LibreOffice. El fiado no cobrado queda identificado como descuento exclusivo de la entrega a la empresa.
 - Reglas de privacidad, una sola carrera activa, agenda y cierres probadas con el emulador de Firestore.
-- Caché PWA renovada (`taxiapp-shell-v11`) y avisos con vibración/sonido según capacidades y permisos del sistema.
+- Caché PWA renovada (`taxiapp-shell-v16`) y avisos con vibración/sonido según capacidades y permisos del sistema.
 - El servidor comunitario de OSRM solo queda permitido en localhost o canales de vista previa. La versión de producción no lo usa sin configurar un proveedor autorizado.
 
 Comandos superados: `npm test`, comprobación de sintaxis de todos los módulos y `sh build.sh`.
@@ -38,6 +38,7 @@ Fuentes oficiales: Firebase Firestore (`https://firebase.google.com/docs/firesto
 
 ## Enlaces
 
+- Vista previa actual (paso 48, vence 09/12/2026): `https://taxiapp-canelones--prueba-gps-48-6c9gm51t.web.app/`.
 - Vista previa anterior conocida: `https://taxiapp-canelones--prueba-lbmwxv0q.web.app/` (no contiene estos cambios hasta realizar el nuevo despliegue).
 - Pasajeros después del despliegue: URL del canal, ruta `/` o `/pasajeros.html`.
 - Conductor después del despliegue: URL del canal, ruta `/conductor.html`.

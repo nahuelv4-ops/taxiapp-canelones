@@ -8,8 +8,10 @@ function load(hostname,configured=''){
  vm.runInNewContext(source,{window,location:{hostname},Promise,setTimeout,clearTimeout,DOMException,fetch:()=>{throw Error('sin red en prueba')}});
  return window.TaxiRouting;
 }
-assert.match(load('taxiapp-canelones.web.app').url([[-34,-56],[-34.1,-56.1]]),/^https:\/\/routing\.openstreetmap\.de\/routed-car/);
+assert.equal(load('taxiapp-canelones.web.app').configured,false);
+assert.throws(()=>load('taxiapp-canelones.web.app').url([[-34,-56],[-34.1,-56.1]]),/proveedor de rutas autorizado/);
+assert.match(load('localhost').url([[-34,-56],[-34.1,-56.1]]),/^https:\/\/routing\.openstreetmap\.de\/routed-car/);
 assert.match(load('taxiapp-canelones--prueba.web.app').url([[-34,-56],[-34.1,-56.1]]),/^https:\/\/routing\.openstreetmap\.de\/routed-car/);
 assert.match(load('taxiapp-canelones.web.app','https://rutas.example/route/v1/driving').url([[-34,-56],[-34.1,-56.1]]),/^https:\/\/rutas\.example/);
-assert.throws(()=>load('taxiapp-canelones.web.app').url([[-34,-56],[NaN,-56.1]]),/inválidas/);
+assert.throws(()=>load('localhost').url([[-34,-56],[NaN,-56.1]]),/inválidas/);
 console.log('Rutas: FOSSGIS comercial liviano, límite en cola y proveedor reemplazable.');

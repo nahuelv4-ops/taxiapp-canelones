@@ -35,6 +35,8 @@ export function instruction(step){
  if(m.modifier==='straight'||m.type==='continue'||m.type==='new name')return 'Continuá '+(dir||'recto')+road;
  return 'Girá '+(dir||'según el mapa')+road;
 }
+export const actionLabel=state=>({Aceptado:'En camino','En camino':'Estoy en la puerta','En puerta':'Pasajero a bordo','En curso':'Finalizar y cobrar'})[state]||'Pasajero a bordo';
+export const routingOptions=heading=>'overview=full&geometries=geojson&steps=true'+(Number.isFinite(heading)?'&bearings='+Math.round((heading%360+360)%360)+',60;':'');
 export const RECALC_MS=12000;
 export const validFix=c=>Number.isFinite(c?.latitude)&&Number.isFinite(c?.longitude)&&Number.isFinite(c?.accuracy)&&c.accuracy<=50;
 export function nightMap(date=new Date()){const m=date.getHours()*60+date.getMinutes();return m>=1170||m<390;}
@@ -51,7 +53,7 @@ export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage
  L.circle(pickup,{radius:35,color:'#2563EB',fillOpacity:.08}).addTo(map);
  const marker=L.circleMarker(pickup,{radius:9,color:'#222',fillColor:'#ffd34c',fillOpacity:1}).addTo(map);
  let stage=ride.state==='En curso'||restoredStage===2?2:1,closed=false,voice=voiceEnabled,watch=null,latest=null,accuracy=Infinity,blue=null,green=null,r1=null,r2=null,initial1=null,initial2=null,controller=null,revision=0,busy=false,lastFetch=0,off=0,announced=new Set(),progress=0,lastWrite=0,writing=false,boarding=false,confirmed=ride.state==='En curso',framed=false;
- let lock=null,lockPending=false,lastFixAt=0,nightTimer=null;
+ let lock=null,lockPending=false,lastFixAt=0,nightTimer=null,heading=null;
  async function keepAwake(){if(closed||lockPending||lock||document.visibilityState!=='visible'||!navigator.wakeLock)return;lockPending=true;try{const acquired=await navigator.wakeLock.request('screen');if(closed){await acquired.release();return;}lock=acquired;lock.addEventListener('release',()=>{if(lock===acquired)lock=null;});}catch{}finally{lockPending=false;}}
  const visibility=()=>{if(document.visibilityState==='visible')void keepAwake();};
  document.addEventListener('visibilitychange',visibility);void keepAwake();
@@ -61,14 +63,14 @@ export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage
  const summary=r=>r?(r.distance/1000).toFixed(1)+' km · '+Math.ceil(r.duration/60)+' min':'Calculando…';
  function render(){
   q('[data-stage]').textContent=stage===1?'Etapa 1 · hacia el pasajero':confirmed?'Etapa 2 · hacia el destino':'En zona de recogida · confirmá pasajero a bordo';
-  q('[data-board]').hidden=false;q('[data-board]').textContent=({Aceptado:'En camino','En camino':'Estoy en la puerta','En puerta':'Pasajero a bordo','En curso':'Finalizar y cobrar'})[ride.state]||'Pasajero a bordo';q('[data-board]').disabled=boarding;
+  q('[data-board]').hidden=false;q('[data-board]').textContent=actionLabel(ride.state);q('[data-board]').disabled=boarding;
   q('[data-contact]').textContent=stage===2&&!confirmed?'WhatsApp · estoy en puerta':'WhatsApp pasajero';
   const a=stage===2?initial1:r1,b=stage===2?(initial2||r2):r2;
   q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada · ':'')+(a?summary(a):stage===2?'Sin estimación previa':'Calculando…')+' | Verde · destino: '+summary(b)+' | Total de ambas etapas: '+(a&&b?summary({distance:a.distance+b.distance,duration:a.duration+b.duration}):'No disponible')+(stage===2?' | Ruta restante al destino: '+summary(r2):'');
  }
- async function route(a,b,signal){
+ async function route(a,b,signal,direction=null){
   if(!window.TaxiRouting?.fetch)throw Error('Falta configurar el proveedor de rutas.');
-  const res=await window.TaxiRouting.fetch([a,b],'overview=full&geometries=geojson&steps=true',{signal});if(!res.ok)throw Error('Ruta no disponible');
+  const res=await window.TaxiRouting.fetch([a,b],routingOptions(direction),{signal});if(!res.ok)throw Error('Ruta no disponible');
   const data=await res.json(),r=data.routes?.[0];if(!r?.geometry?.coordinates?.length||!Number.isFinite(r.distance)||!Number.isFinite(r.duration))throw Error('Ruta inválida');
   r.coords=r.geometry.coordinates.map(p=>[p[1],p[0]]);
   let offset=0;r.turns=[];
@@ -82,7 +84,7 @@ export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage
   controller=new AbortController();const request=controller,timer=setTimeout(()=>request.abort(),12000);
   if(recalc)speak('Recalculando ruta');
   try{
-   const [a,b]=currentStage===1?await Promise.all([route(from,pickup,request.signal),r2?Promise.resolve(r2):route(pickup,destination,request.signal)]):[null,await route(from,destination,request.signal)];
+   const [a,b]=currentStage===1?await Promise.all([route(from,pickup,request.signal,heading),r2?Promise.resolve(r2):route(pickup,destination,request.signal)]):[null,await route(from,destination,request.signal,heading)];
    if(closed||version!==revision||currentStage!==stage)return;
    r1=a;r2=b;if(currentStage===1){initial1=a;initial2=b;}blue=line(blue,a,'#2563EB');green=line(green,b,'#16A34A');announced.clear();progress=0;off=0;
    if(!framed){const points=[...(a?.coords||[]),...b.coords];map.fitBounds(L.latLngBounds(points),{padding:[20,20],maxZoom:16});framed=true;}
@@ -95,6 +97,7 @@ export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage
  }
  function position(pos){
   if(closed||!validFix(pos.coords))return;latest=[pos.coords.latitude,pos.coords.longitude];lastFixAt=Date.now();accuracy=pos.coords.accuracy;marker.setLatLng(latest);
+  if(accuracy<=35&&Number.isFinite(pos.coords.heading)&&Number.isFinite(pos.coords.speed)&&pos.coords.speed>=1.5)heading=pos.coords.heading;
   if(stage===1&&accuracy<=25&&haversine(latest,pickup)<=35)advance();
   const r=stage===1?r1:r2;
   if(!r){if(Date.now()-lastFetch>=RECALC_MS)void refresh();}
