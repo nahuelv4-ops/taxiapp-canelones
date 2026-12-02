@@ -39,7 +39,7 @@ export const RECALC_MS=12000;
 export const validFix=c=>Number.isFinite(c?.latitude)&&Number.isFinite(c?.longitude)&&Number.isFinite(c?.accuracy)&&c.accuracy<=50;
 export function nightMap(date=new Date()){const m=date.getHours()*60+date.getMinutes();return m>=1170||m<390;}
 export function initialVoice(){try{if(!window.speechSynthesis)return false;const u=new SpeechSynthesisUtterance('TaxiApp. Iniciando navegación.');u.lang='es-UY';window.speechSynthesis.speak(u);return true;}catch{return false;}}
-export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContact,restoredStage=1,voiceEnabled=false}){
+export function createNavigator({ride,onPosition,onBoard,onAction,onStop,onStage,onContact,restoredStage=1,voiceEnabled=false}){
  const pickup=point(ride.trip?.start||ride.pickup),destination=point(ride.trip?.end);
  if(!pickup||!destination||!window.L||!navigator.geolocation)throw Error('Faltan coordenadas, mapa o permiso de GPS.');
  const panel=document.createElement('section');panel.className='driver-nav';
@@ -61,7 +61,7 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
  const summary=r=>r?(r.distance/1000).toFixed(1)+' km · '+Math.ceil(r.duration/60)+' min':'Calculando…';
  function render(){
   q('[data-stage]').textContent=stage===1?'Etapa 1 · hacia el pasajero':confirmed?'Etapa 2 · hacia el destino':'En zona de recogida · confirmá pasajero a bordo';
-  q('[data-board]').hidden=confirmed;q('[data-board]').disabled=boarding;
+  q('[data-board]').hidden=false;q('[data-board]').textContent=({Aceptado:'En camino','En camino':'Estoy en la puerta','En puerta':'Pasajero a bordo','En curso':'Finalizar y cobrar'})[ride.state]||'Pasajero a bordo';q('[data-board]').disabled=boarding;
   q('[data-contact]').textContent=stage===2&&!confirmed?'WhatsApp · estoy en puerta':'WhatsApp pasajero';
   const a=stage===2?initial1:r1,b=stage===2?(initial2||r2):r2;
   q('[data-metrics]').textContent='Azul · recogida: '+(stage===2?'Finalizada · ':'')+(a?summary(a):stage===2?'Sin estimación previa':'Calculando…')+' | Verde · destino: '+summary(b)+' | Total de ambas etapas: '+(a&&b?summary({distance:a.distance+b.distance,duration:a.duration+b.duration}):'No disponible')+(stage===2?' | Ruta restante al destino: '+summary(r2):'');
@@ -110,10 +110,10 @@ export function createNavigator({ride,onPosition,onBoard,onStop,onStage,onContac
  }
  q('[data-size]').onclick=()=>{const small=panel.classList.toggle('compact');q('[data-size]').textContent=small?'Maximizar':'Minimizar';q('[data-size]').setAttribute('aria-expanded',String(!small));requestAnimationFrame(()=>map.invalidateSize());};
  q('[data-voice]').onclick=()=>{if(!window.speechSynthesis){q('[data-instruction]').textContent='Voz no disponible en este navegador.';return;}voice=!voice;q('[data-voice]').textContent=voice?'Silenciar voz':'Activar voz';if(voice)speak('Guía por voz activada');else speechSynthesis.cancel();};
- q('[data-board]').onclick=async()=>{if(boarding||closed)return;boarding=true;render();try{await onBoard();if(closed)return;confirmed=true;advance();render();speak('Continuá hacia el destino');}catch{if(!closed)q('[data-instruction]').textContent='No se pudo confirmar pasajero a bordo. Reintentá con conexión.';}finally{boarding=false;if(!closed)render();}};
+ q('[data-board]').onclick=async()=>{if(boarding||closed)return;boarding=true;render();try{if(onAction){await onAction(ride.state);return;}await onBoard();if(closed)return;confirmed=true;advance();render();speak('Continuá hacia el destino');}catch{if(!closed)q('[data-instruction]').textContent='No se pudo confirmar pasajero a bordo. Reintentá con conexión.';}finally{boarding=false;if(!closed)render();}};
  q('[data-contact]').onclick=()=>onContact?.(stage===2&&!confirmed?'arrived':'way',stage===1&&r1?Math.ceil(r1.duration*Math.max(0,1-progress/Math.max(1,projection(latest||pickup,r1.coords).total))/60):null);
  q('[data-stop]').onclick=()=>{close();onStop?.();};
  function close(){if(closed)return;closed=true;revision++;controller?.abort();if(watch!==null)navigator.geolocation.clearWatch(watch);if(voice)window.speechSynthesis?.cancel();clearInterval(nightTimer);document.removeEventListener('visibilitychange',visibility);if(lock)void lock.release().catch(()=>{});map.remove();panel.remove();}
  render();watch=navigator.geolocation.watchPosition(position,()=>{if(!closed)q('[data-instruction]').textContent='GPS no disponible. Revisá permisos y ubicación.';},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});
- return {close,enableVoice(){if(window.speechSynthesis){voice=true;q('[data-voice]').textContent='Silenciar voz';}},update(current){if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest,fix:()=>latest?{point:latest,at:lastFixAt,accuracy}:null,stage:()=>stage};
+ return {close,enableVoice(){if(window.speechSynthesis){voice=true;q('[data-voice]').textContent='Silenciar voz';}},update(current){ride=current;render();if(current.state==='En curso'){confirmed=true;advance();render();}},location:()=>latest,fix:()=>latest?{point:latest,at:lastFixAt,accuracy}:null,stage:()=>stage};
 }

@@ -41,3 +41,6 @@
 
 .driver-nav.night-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.75) contrast(.95)}
 .settle-form{width:min(92vw,620px);max-height:90dvh;overflow:auto;box-sizing:border-box;background:#202629;color:white;border:1px solid #526166;border-radius:12px;padding:16px}.settle-form input:not([type=radio]):not([type=checkbox]),.settle-form select{width:95%}.settle-form [data-methods]{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px}.settle-form [data-methods] label{padding:10px;border:1px solid #64748b;border-radius:8px;min-height:44px;cursor:pointer}.settle-form [data-methods] label:has(input:checked){background:#166534}.settle-form button,#shiftTools button{min-height:44px}.settle-form [data-error]{color:#fecaca}#emergencyLink{background:#7f1d1d;color:#fff;font-size:.85rem}
+ 
+.taxi-map-panel.compact[open],.driver-nav.compact{position:static!important;inset:auto!important;transform:none!important;width:100%!important;max-height:none!important;margin:8px auto!important;} 
+#reserve:not(:disabled){background:#15803d!important;color:white!important;font-weight:700;}

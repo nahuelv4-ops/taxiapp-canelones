@@ -182,7 +182,8 @@ async function start() {
   try{
    const saved=load('active');pausedNav=null;
    navigation=createNavigator({ride,voiceEnabled,restoredStage:saved?.id===ref.id?saved.stage:1,onStage:stage=>store('active',{id:ref.id,state:ride.state,stage}),onContact:(kind,eta)=>contact(ride,kind,eta),onPosition:async(p,eta)=>{if(navId===ref.id)await updateDoc(ref,{driverGPS:new GeoPoint(...p),eta});},
-    onBoard:async()=>{
+    onAction:async(expected)=>{const current=(await getDocFromServer(ref)).data();if(current?.state!==expected)throw Error('El estado del viaje cambio');if(expected==='En curso'){closeForm(current,data=>transition(ref,'Finalizado',data));return;}if(steps[expected])return transition(ref,steps[expected]);throw Error('Estado inesperado');},
+onBoard:async()=>{
      // Preservar las transiciones permitidas por las reglas actuales.
      for(const [from,to] of [['Aceptado','En camino'],['En camino','En puerta'],['En puerta','En curso']]){
       const current=(await getDocFromServer(ref)).data();
@@ -324,9 +325,9 @@ async function start() {
    if(!activeRide?.trip?.end)button(controls,'Usar mi ubicación para ordenar',()=>new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(pos=>{queueOrigin={latitude:pos.coords.latitude,longitude:pos.coords.longitude};queueOrder='near';if(lastRides)showRides(lastRides);resolve();},reject,{timeout:10000})));
    list.append(controls);
   }
-  const rank=r=>steps[r.state]?0:r.state==='Confirmado'?1:r.state==='Pendiente'?2:3;
+  const rank=r=>r.state==='Pendiente'?0:r.state==='Confirmado'?1:steps[r.state]?2:3;
   const sorted=snapshot.docs.slice().sort((a,b)=>{
-   const x=a.data(),y=b.data();if(!isDriver)return createdAt(y)-createdAt(x);
+   const x=a.data(),y=b.data();if(!isDriver)return rank(x)-rank(y)||createdAt(y)-createdAt(x);
    if(rank(x)!==rank(y))return rank(x)-rank(y);if(x.state!=='Pendiente')return createdAt(y)-createdAt(x);
    const xt=scheduledAt(x),yt=scheduledAt(y),now=Date.now(),due=t=>t!==null&&t<=now+15*60000;
    if(due(xt)!==due(yt))return due(xt)?-1:1;
