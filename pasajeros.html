@@ -110,7 +110,7 @@ async function suggest(k){
 }
 for(const k of Object.keys(points)){
  $(k).oninput=()=>{if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=null;$('km').value='';refresh();};
- $(k).onchange=()=>suggest(k);
+ let searchTimer;$(k).addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>suggest(k),1000);});$(k).onchange=()=>{clearTimeout(searchTimer);suggest(k);};
 }
 $('km').oninput=()=>{$('estimate').textContent=quote();hideReview();};
 $('swap').onclick=()=>{clearSuggestions('origin');clearSuggestions('dest');++gpsRevision;[points.origin,points.dest]=[points.dest,points.origin];[$('origin').value,$('dest').value]=[$('dest').value,$('origin').value];refresh()};
