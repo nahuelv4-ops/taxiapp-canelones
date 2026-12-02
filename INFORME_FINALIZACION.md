@@ -39,6 +39,7 @@ Fuentes oficiales: Firebase Firestore (`https://firebase.google.com/docs/firesto
 ## Enlaces
 
 - Vista previa actual (paso 48, vence 09/12/2026): `https://taxiapp-canelones--prueba-gps-48-6c9gm51t.web.app/`.
+- Canal live publicado el 02/12/2026 y verificado en `https://taxiapp-canelones.web.app/`; la portada, los HTML y el service worker fuerzan revalidación para evitar versiones obsoletas.
 - Vista previa anterior conocida: `https://taxiapp-canelones--prueba-lbmwxv0q.web.app/` (no contiene estos cambios hasta realizar el nuevo despliegue).
 - Pasajeros después del despliegue: URL del canal, ruta `/` o `/pasajeros.html`.
 - Conductor después del despliegue: URL del canal, ruta `/conductor.html`.

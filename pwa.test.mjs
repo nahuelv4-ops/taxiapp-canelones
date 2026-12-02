@@ -16,6 +16,7 @@ assert.match(sw,/clients\.claim\(\)/);
 assert.match(sw,/cache:'no-store'/);
 assert.match(hosting,/microphone=\(self\)/);
 assert.match(hosting,/no-cache, no-store, must-revalidate/);
+assert.match(hosting,/"source": "\/"/);
 assert.match(passengers,/id="saveHome"/);
 assert.match(passengers,/id="workDest"/);
 assert.match(passengers,/taxiapp_favorites_v1/);
