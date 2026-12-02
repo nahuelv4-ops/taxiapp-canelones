@@ -76,6 +76,10 @@ Observaciones aportadas por el conductor: 800 m = $104, 900 m = $116. El compara
 - Caché actualizada a `taxiapp-shell-v22`. Compilación portable agregada mediante `npm run build`; `build.sh` conserva compatibilidad delegando en Node.
 - QR definitivo generado y decodificado correctamente hacia `https://taxiapp-canelones.web.app/pasajeros.html` en `materiales/TaxiApp_Canelones_QR.png` y `.svg`.
 - Suites `navigation`, `routing`, `schedule`, `shift`, `passenger-history`, `pwa`, `ia` y reglas de Firestore aprobadas. Firebase permanece en Spark; no se activó facturación ni se efectuaron cobros.
+- Respaldo previo creado en `backup/pre-v22-20261202`; código publicado en `desarrollo/firebase-spark`, commit `1a8338a457b1cc4c11f955fdb155641243775bd2`.
+- Hosting estable publicado el 02/12/2026 como versión Firebase `a4b9007849fcb872`. Pasajero, conductor y service worker respondieron HTTP 200 con revalidación; la central conserva `noindex` y caché deshabilitada.
+- Carga limpia estable en navegador móvil de 492 px: pasajero `LIVE · versión 22`, sin desborde, historial único/plegado/al final y reserva verde; conductor `LIVE · versión 22`, sin desborde, acceso privado y asistente de voz presentes.
+- El canal temporal `prueba-gps-48` vence el 09/12/2026 a las 19:19:57 de Uruguay. La aplicación definitiva no depende de ese canal.
 
 ### Comprobaciones físicas posteriores a la publicación
 
