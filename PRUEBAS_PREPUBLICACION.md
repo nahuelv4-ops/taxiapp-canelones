@@ -66,3 +66,21 @@ Observaciones aportadas por el conductor: 800 m = $104, 900 m = $116. El compara
 - Las capturas del 02/12/2026 mostraron un solo marcador y precio sin calcular: las direcciones podían quedar como texto sin coordenadas y live no tenía proveedor. La versión 18 geocodifica automáticamente al revisar el pedido, exige ambos puntos y habilita FOSSGIS en live con atribución, enlace de corrección y cola máxima de una solicitud cada 1,1 segundos. Sin APIs pagas.
 - La versión 19 reemplaza los dos pines azules predeterminados de Leaflet: `R` azul identifica la recogida y `D` verde identifica el destino, con leyenda visible y tooltips. Ambos siguen siendo arrastrables.
 - La versión 20 mueve `Mis reservas` antes del formulario en pasajeros, abre automáticamente el viaje activo y reemplaza el aviso genérico `Taxi: Ocupado` por `Tu viaje: ...`. En el GPS del conductor deriva rumbo de dos posiciones si Android no lo entrega, y fuerza un recálculo inmediato con tolerancia 45° y `continue_straight` para evitar que la primera calle se ajuste al sentido opuesto.
+
+## Historial personal y publicación estable v22 (02/12/2026)
+
+- El único historial del pasajero queda al final de la pantalla, plegado por defecto. Las reservas pendientes y los viajes activos permanecen arriba y cada reserva conserva el detalle dentro de su desplegable.
+- Cada viaje cerrado muestra fecha, origen, destino, importe y estado. `Guardar` conserva una copia local por cuenta; `Borrar` pide confirmación, oculta únicamente la copia personal y no ejecuta `deleteDoc` ni modifica Firestore, la central, el conductor o los cobros.
+- El estado local se prueba en `passenger-history.test.mjs`; la PWA comprueba posición, plegado, colores, prevención de duplicados, mapa compacto estático y ausencia de borrado de Firestore.
+- Se corrigió el ajuste móvil para impedir desplazamiento horizontal. Vista previa `prueba-gps-48`, versión Firebase `86dc58504971ad45`, verificada por HTTP y una carga limpia de navegador: versión 22, Firebase conectado, historial único/plegado/al final, ancho sin desborde y botón de reserva verde al habilitarse.
+- Caché actualizada a `taxiapp-shell-v22`. Compilación portable agregada mediante `npm run build`; `build.sh` conserva compatibilidad delegando en Node.
+- QR definitivo generado y decodificado correctamente hacia `https://taxiapp-canelones.web.app/pasajeros.html` en `materiales/TaxiApp_Canelones_QR.png` y `.svg`.
+- Suites `navigation`, `routing`, `schedule`, `shift`, `passenger-history`, `pwa`, `ia` y reglas de Firestore aprobadas. Firebase permanece en Spark; no se activó facturación ni se efectuaron cobros.
+
+### Comprobaciones físicas posteriores a la publicación
+
+- Actualizar o reinstalar la PWA de pasajero y conductor en ambos celulares y confirmar `LIVE · versión 22`.
+- Guardar, cerrar/reabrir, consultar y borrar un viaje del historial personal en Android; confirmar que el viaje siga visible en la central y el conductor.
+- Minimizar el mapa y recorrer la pantalla en los tamaños reales de ambos celulares, sin controles tapados.
+- Escanear el QR impreso o mostrado desde otro teléfono y confirmar que abre la URL estable de pasajeros.
+- Repetir una notificación con pantalla bloqueada si el dispositivo y sus permisos lo permiten. No se declara verificada físicamente por las pruebas de PC.

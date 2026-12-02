@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:unit": "node navigation.test.mjs && node routing.test.mjs && node schedule.test.mjs && node shift.test.mjs && node pwa.test.mjs",
+    "build": "node build.mjs",
+    "test:unit": "node navigation.test.mjs && node routing.test.mjs && node schedule.test.mjs && node shift.test.mjs && node passenger-history.test.mjs && node pwa.test.mjs",
     "test:rules": "npx --yes firebase-tools@15.37.0 emulators:exec --only firestore --project demo-taxiapp-canelones \"node firestore.test.mjs\"",
     "test": "npm run test:unit && npm run test:rules"
   },

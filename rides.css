@@ -23,7 +23,7 @@
 #liveStatus[data-taxi-state],#feedback[data-taxi-state]:not([data-taxi-state="neutral"]){padding:.65rem;border-radius:8px;font-weight:700}
 #availability[data-taxi-state]{font-weight:700}
 
-.app-tools{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;align-items:center;padding:.6rem}.app-tools button{min-height:44px}.app-version{padding:.45rem .7rem;border:1px solid #64748b;border-radius:999px;background:#202629;color:#ffd34c}
+.app-tools{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;align-items:center;padding:.6rem}.app-tools button{min-height:44px}.app-tools .install-action{background:#15803d;color:#fff;font-weight:700;border-color:#22c55e}.app-version{padding:.45rem .7rem;border:1px solid #64748b;border-radius:999px;background:#202629;color:#ffd34c}
 .taxi-map-marker,.marker-sample{display:inline-flex;align-items:center;justify-content:center;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0008;color:#fff;font-weight:900;box-sizing:border-box}.taxi-map-marker{font-size:18px}.marker-sample{width:28px;height:28px;margin:0 .25rem}.marker-origin{background:#2563eb}.marker-dest{background:#16a34a}.map-legend{display:flex;align-items:center;gap:.25rem;margin:.7rem 0;color:#f6f4ec}
 
 /* El mapa se conserva abierto al minimizar, sin bloquear las reservas. */
@@ -45,3 +45,5 @@
  
 .taxi-map-panel.compact[open],.driver-nav.compact{position:static!important;inset:auto!important;transform:none!important;width:100%!important;max-height:none!important;margin:8px auto!important;} 
 #reserve:not(:disabled){background:#15803d!important;color:white!important;font-weight:700;}
+#tripHistory{margin-top:18px}#tripHistory>summary{font-size:1.15rem}.saved-trip{border:1px solid #526166;border-radius:10px;padding:.7rem;margin:.6rem 0;background:#182124}.save-action{background:#15803d!important;color:#fff!important;font-weight:700}.danger-action{background:#b91c1c!important;color:#fff!important;font-weight:700}#rideHistory details{border:1px solid #526166;border-radius:10px;margin:.6rem 0;padding:.65rem;background:#20292d}
+html,body{max-width:100%;overflow-x:hidden}header{flex-wrap:wrap;gap:.5rem}header,main,main>div,section,aside,details.box,.app-tools,.row{min-width:0}.app-tools>*{min-width:0;max-width:100%}.app-tools button,.row button{white-space:normal;overflow-wrap:anywhere}.row>*{min-width:0}

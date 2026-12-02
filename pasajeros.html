@@ -24,8 +24,9 @@
 <label for="passKey">Contraseña</label><input id="passKey" type="password" autocomplete="current-password" required minlength="6">
 <div class="row"><button value="register">Crear mi cuenta</button><button value="login">Ingresar a mi cuenta</button></div>
 <small>Crear una cuenta conserva tus reservas de invitado. Al ingresar a una cuenta existente se muestra el historial de esa cuenta.</small></form>
-<button id="passExit" hidden>Cerrar sesión</button><p id="accountNote" role="status"></p></section><section><h2>Mis reservas</h2><p id="feedback" role="status"></p><button id="alerts">Activar avisos</button><div id="rides" aria-live="polite"></div></section><details class="box"><summary>Mis recorridos</summary><p>Guardados en este dispositivo al abrir WhatsApp.</p><div id="history"></div><button id="clear">Borrar recorridos guardados</button></details>
+<button id="passExit" hidden>Cerrar sesión</button><p id="accountNote" role="status"></p></section><section><h2>Reservas pendientes y viajes activos</h2><p id="feedback" role="status"></p><button id="alerts">Activar avisos</button><div id="rides" aria-live="polite"></div></section>
 <details class="box" id="settings"><summary>Configuración del taxi</summary><label for="number">WhatsApp receptor</label><input type="tel" id="number" placeholder="09X XXX XXX"><p>Guardá una copia con tu número incluido para compartirla o publicarla. Cada cambio requiere compartir la nueva copia.</p><button id="export">Descargar app configurada</button><p role="status" id="configStatus"></p></details>
+<details class="box" id="tripHistory"><summary>Historial de viajes</summary><p>Se conserva en este dispositivo. Borrar acá no elimina reservas de la central, datos del conductor ni cobros.</p><h2>Viajes guardados</h2><div id="savedTrips"></div><h2>Viajes anteriores</h2><div id="rideHistory" aria-live="polite"></div><p id="personalHistoryStatus" role="status"></p></details>
 </div></main>
 <script>
 'use strict';
@@ -34,19 +35,11 @@ const $=id=>document.getElementById(id);
 const receiver=document.querySelector('meta[name="taxi-whatsapp"]').content;
 const points={origin:null,dest:null},markers={};
 let map,line,route,request,revision=0,gpsRevision=0;
-const historyKey='taxiapp_whatsapp_routes_v1';
 const favoriteKey='taxiapp_favorites_v1';
 function getFavorites(){try{return JSON.parse(localStorage.getItem(favoriteKey))||{}}catch{return {}}}
 function renderFavorites(){const saved=getFavorites();for(const [name,prefix] of [['Casa','home'],['Trabajo','work']])for(const suffix of ['Origin','Dest'])$(prefix+suffix).disabled=!saved[name]}
 function saveFavorite(name){const value=$('origin').value.trim();if(!value){$('favoriteStatus').textContent='Completá primero la recogida.';return}const saved=getFavorites();saved[name]={label:value,point:points.origin};localStorage.setItem(favoriteKey,JSON.stringify(saved));$('favoriteStatus').textContent=name+' guardado en este dispositivo.';renderFavorites()}
 function useFavorite(name,k){const item=getFavorites()[name];if(!item)return;$('km').value='';if(k==='origin')++gpsRevision;clearSuggestions(k);$(k).value=item.label;points[k]=Array.isArray(item.point)&&item.point.length===2?item.point:null;refresh();$('favoriteStatus').textContent=name+' aplicado como '+(k==='origin'?'recogida.':'destino.')}
-function getRoutes(){try{const data=JSON.parse(localStorage.getItem(historyKey));return Array.isArray(data)?data:[]}catch{return []}}
-function historyList(){
- const list=$('history');list.replaceChildren();
- for(const item of getRoutes()){if(!item||typeof item.origin!=='string'||typeof item.dest!=='string')continue;
- const b=document.createElement('button');b.textContent=item.origin+' → '+item.dest;b.onclick=()=>{++gpsRevision;$('km').value='';for(const k of ['origin','dest']){clearSuggestions(k);$(k).value=item[k];points[k]=null}refresh();$('origin').focus()};list.append(b)}
- if(!list.children.length)list.textContent='Todavía no hay recorridos.';
-}
 function hideReview(){$('review').hidden=true;$('send').removeAttribute('href')}
 function setPoint(k,lat,lng){clearSuggestions(k);$('km').value='';if(k==='origin')++gpsRevision;points[k]=[lat,lng];$(k).value=(k==='origin'?'Recogida':'Destino')+' en mapa ('+lat.toFixed(5)+', '+lng.toFixed(5)+')';refresh()}
 function tariff(){
@@ -154,8 +147,6 @@ $('order').onsubmit=async e=>{e.preventDefault();
  const msg=rows.join('\n');$('message').textContent=msg;$('review').hidden=false;
  $('send').hidden=!receiver;$('unconfigured').hidden=!!receiver;if(receiver)$('send').href='https://wa.me/'+receiver+'?text='+encodeURIComponent(msg);
  $('review').scrollIntoView({block:'center'})};
-$('send').onclick=()=>{const item={origin:$('origin').value,dest:$('dest').value};try{localStorage.setItem(historyKey,JSON.stringify([item,...getRoutes().filter(r=>r&&(r.origin!==item.origin||r.dest!==item.dest))].slice(0,12)));historyList()}catch{}};
-$('clear').onclick=()=>{try{localStorage.removeItem(historyKey);historyList()}catch{}};
 $('settings').hidden=!!receiver&&location.protocol!=='file:';$('number').value=receiver;
 $('export').onclick=()=>{let n=$('number').value.replace(/[\s()+-]/g,'');if(/^09\d{7}$/.test(n))n='598'+n.slice(1);
  if(!/^5989\d{7}$/.test(n)){$('configStatus').textContent='Ingresá un celular uruguayo válido.';return}
@@ -168,5 +159,5 @@ function initMap(){if(!window.L){$('map').textContent='Mapa no disponible.';retu
  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ruta <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap">Corregir mapa</a>'}).addTo(map);
  map.on('click',e=>{const k=$('mode').value;setPoint(k,e.latlng.lat,e.latlng.lng);$('mode').value=k==='origin'?'dest':'origin'});refresh()}
 let pristine;
-document.addEventListener("DOMContentLoaded",()=>{historyList();updateTime();refresh()});
+document.addEventListener("DOMContentLoaded",()=>{updateTime();refresh()});
 </script><script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" ></script><script>pristine=document.documentElement.cloneNode(true);document.addEventListener("DOMContentLoaded",initMap);</script><script type="module" src="./live.js"></script></body></html>

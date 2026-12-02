@@ -1,9 +1,10 @@
 import {createNavigator,nextBookings,point,initialVoice,validFix} from './navigation.mjs';
 import {bookingKind,bookingTime,canStartScheduled,scheduleSlots} from './schedule.mjs';
 import {closeForm,csv,shiftSummary,whatsappLink,locationMessage} from './shift.mjs';
+import {hidePersonalTrip,removeSavedTrip,savePersonalTrip} from './passenger-history.mjs';
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
-const APP_VERSION='20';
+const APP_VERSION='22';
 const APP_CHANNEL=location.hostname.includes('--')?'PRUEBA':location.hostname==='taxiapp-canelones.web.app'?'LIVE':'LOCAL';
 const stateClass = state => ({Pendiente:'pending',Confirmado:'confirmed',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
 const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
@@ -12,7 +13,7 @@ if(isDriver)el('voiceAssistant').onclick=()=>say('El micrófono está listo. Ing
 
 // Instalación y enlace compartible; el navegador confirma la instalación.
 let installPrompt;
-const installButton=document.createElement('button');installButton.type='button';installButton.textContent='Instalar TaxiApp';
+const installButton=document.createElement('button');installButton.type='button';installButton.className='install-action';installButton.textContent='Instalar TaxiApp';
 const shareButton=document.createElement('button');shareButton.type='button';shareButton.textContent='Compartir TaxiApp';
 const updateButton=document.createElement('button');updateButton.type='button';updateButton.textContent='Buscar actualización';
 const versionLabel=document.createElement('strong');versionLabel.className='app-version';versionLabel.textContent=APP_CHANNEL+' · versión '+APP_VERSION;
@@ -21,7 +22,7 @@ if(!isDriver){const orderSection=el('order')?.closest('section'),ridesSection=el
 window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
 window.addEventListener('appinstalled',()=>{installPrompt=null;installButton.hidden=true;});
 if(matchMedia('(display-mode: standalone)').matches)installButton.hidden=true;
-installButton.onclick=async()=>{if(installPrompt){await installPrompt.prompt();installPrompt=null;}else say('Abrí el menú del navegador y elegí Instalar aplicación o Agregar a pantalla de inicio.');};
+installButton.onclick=async()=>{if(installPrompt){const prompt=installPrompt;installPrompt=null;try{await prompt.prompt();return;}catch{}}alert('Para instalar TaxiApp, abrí este enlace en Google Chrome, tocá los tres puntos y elegí Instalar aplicación o Agregar a pantalla de inicio.');};
 shareButton.onclick=async()=>{const url=new URL('./',location.href).href;try{if(navigator.share)await navigator.share({title:'TaxiApp Canelones',url});else{await navigator.clipboard.writeText(url);say('Enlace de pasajeros copiado.');}}catch(error){if(error.name!=='AbortError')say('Compartí este enlace: '+url);}};
 
 const steps = {Aceptado:'En camino','En camino':'En puerta','En puerta':'En curso','En curso':'Finalizado'};
@@ -78,6 +79,7 @@ function button(parent, label, action) {
   finally { b.disabled = false; }
  };
  parent.append(b);
+ return b;
 }
 function referencePhone(raw) {
  let digits=raw.trim().replace(/[ ()-]/g,'');
@@ -144,7 +146,7 @@ async function start() {
   openTripMap?.close();lastRides=null;queueOrigin=null;taxiMode='Fuera de servicio';
   el('rides').replaceChildren();
   if (isDriver){el('panel').hidden = true;if(el('emergencyLink'))el('emergencyLink').hidden=true;}
-  else el('reserve').disabled = true;
+  else {el('reserve').disabled = true;el('rideHistory')?.replaceChildren();el('savedTrips')?.replaceChildren();if(el('tripHistory'))el('tripHistory').open=false;}
  }
  async function transition(ref, next, closure=null, voiceEnabled=false) {
   const result=await runTransaction(db, async tx => {
@@ -320,12 +322,40 @@ onBoard:async()=>{
   openTripMap={id:ref.id,close:()=>{if(dialog.open)dialog.close();},update:current=>{ride=current;if(!view)return;if(liveTaxi)view.removeLayer(liveTaxi);liveTaxi=null;if(ride.driverGPS&&steps[ride.state])liveTaxi=L.circleMarker([ride.driverGPS.latitude,ride.driverGPS.longitude],{radius:9,color:'#674100',fillColor:'#ffd34c',fillOpacity:1}).bindTooltip('Ubicación actualizada del taxi').addTo(view);}};
   draw();openTripMap.update(ride);
  }
+ const personalHistoryRoot=!isDriver?el('rideHistory'):null;
+ const savedTripsRoot=!isDriver?el('savedTrips'):null;
+ const historyStatus=!isDriver?el('personalHistoryStatus'):null;
+ const hiddenHistory=new Set();
+ let savedTrips=[],historyUser=null;
+ const loadPersonalHistory=user=>{
+  historyUser=!isDriver?user.uid:null;hiddenHistory.clear();savedTrips=[];
+  if(!historyUser)return;
+  for(const id of load('hiddenHistory:'+historyUser)||[])hiddenHistory.add(id);
+  const stored=load('savedTrips:'+historyUser);if(Array.isArray(stored))savedTrips=stored;
+ };
+ const persistHistory=()=>{if(!isDriver&&historyUser){store('hiddenHistory:'+historyUser,[...hiddenHistory]);store('savedTrips:'+historyUser,savedTrips);}};
+ const historyText=record=>{
+  const date=Number.isFinite(record.date)?new Date(record.date).toLocaleString('es-UY',{timeZone:'America/Montevideo'}):'Fecha no disponible';
+  return date+'\nOrigen: '+(record.origin||'No disponible')+'\nDestino: '+(record.destination||'No disponible')+'\nImporte: '+(record.amount||'Precio pendiente')+'\nEstado: '+(record.state||'Guardado');
+ };
+ const renderSavedTrips=()=>{
+  if(!savedTripsRoot)return;
+  savedTripsRoot.replaceChildren();
+  if(!savedTrips.length){savedTripsRoot.textContent='Todavía no guardaste viajes favoritos.';return;}
+  for(const record of savedTrips.slice().sort((a,b)=>(b.date||0)-(a.date||0))){
+   const card=document.createElement('article'),body=document.createElement('pre');card.className='saved-trip';body.textContent=historyText(record);card.append(body);
+   const remove=button(card,'Borrar',()=>{if(!confirm('¿Borrar este viaje guardado de este dispositivo? No se eliminará de la central, del conductor ni de los cobros.'))return;savedTrips=removeSavedTrip(savedTrips,record.id);persistHistory();renderSavedTrips();historyStatus.textContent='Viaje guardado borrado únicamente de este dispositivo.';});
+   remove.className='danger-action';savedTripsRoot.append(card);
+  }
+ };
  function showRides(snapshot) {
   const list = el('rides');
-  const opened=new Set([...list.querySelectorAll('details[open]')].map(d=>d.dataset.id));
+  const opened=new Set([...list.querySelectorAll('details[open]'),...(personalHistoryRoot?[...personalHistoryRoot.querySelectorAll('details[open]')]:[])].map(d=>d.dataset.id));
   list.replaceChildren();
-  const archive=document.createElement('details'), archiveTitle=document.createElement('summary');
-  archive.dataset.id='archive';archive.open=opened.has('archive');archive.append(archiveTitle);
+  if(personalHistoryRoot)personalHistoryRoot.replaceChildren();
+  renderSavedTrips();
+  const archive=isDriver?document.createElement('details'):null, archiveTitle=isDriver?document.createElement('summary'):null;
+  if(archive){archive.dataset.id='archive';archive.open=opened.has('archive');archive.append(archiveTitle);}
   let archived=0;
   lastRides=snapshot;
   const activeRide=snapshot.docs.find(d=>steps[d.data().state])?.data(),anchor=activeRide?.trip?.end||queueOrigin;
@@ -364,22 +394,31 @@ onBoard:async()=>{
   }
   if (!sorted.length) list.textContent = 'Todavía no hay reservas.';
   for (const item of sorted) {
-   const ride = item.data(), card = document.createElement('article');
+   const ride = item.data(),terminal=['Finalizado','Rechazado','Cancelado'].includes(ride.state);
+   if(!isDriver&&terminal&&hiddenHistory.has(item.id))continue;
+   const card = document.createElement('article');
    const title = document.createElement('h3'), body = document.createElement('pre');
    title.textContent = ride.state + (ride.created ? ' · '+ride.created.toDate().toLocaleString('es-UY',{timeZone:'America/Montevideo'}) : '');
    const legacy=ride.summary.split('\n').find(line=>/\$U\s*[\d.,]+\s+estimados/.test(line))?.match(/\$U\s*[\d.,]+/);
    const amount=ride.trip?.cents!=null?fareText(ride.trip.cents):legacy?.[0];
    body.textContent = amount?ride.summary.split('\n').filter(line=>!line.startsWith('Precio estimado:')&&!line.startsWith('Importe a confirmar')&&!line.includes('$U')).join('\n'):ride.summary;
    const row=document.createElement('details'), heading=document.createElement('summary'), badge=document.createElement('span'), routeLabel=document.createElement('small');
-   row.dataset.id=item.id;row.open=opened.has(item.id)||(!isDriver&&Object.hasOwn(steps,ride.state));
-   const terminal=['Finalizado','Rechazado','Cancelado'].includes(ride.state);
+   row.dataset.id=item.id;row.open=opened.has(item.id);
    badge.className='state '+stateClass(ride.state);
    badge.textContent=ride.state;
    const addresses=['Recogida:','Destino:'].map(prefix=>ride.summary.split('\n').find(l=>l.startsWith(prefix))?.slice(prefix.length).trim());
    routeLabel.textContent=addresses.filter(Boolean).join(' → ');
-   heading.append(badge,document.createTextNode(amount||'Precio pendiente'),routeLabel);
+   const dateLabel=document.createElement('small');dateLabel.textContent=ride.created?.toDate?ride.created.toDate().toLocaleString('es-UY',{timeZone:'America/Montevideo'}):'Fecha no disponible';
+   heading.append(badge,document.createTextNode(amount||'Precio pendiente'),routeLabel,dateLabel);
    if(isDriver&&['Pendiente','Confirmado'].includes(ride.state)){const detail=document.createElement('small'),when=scheduledAt(ride),km=distance(anchor,ride.trip?.start||ride.pickup);detail.textContent=(when?'Reserva: '+new Date(when).toLocaleString('es-UY',{timeZone:'America/Montevideo'}):'Próximo turno / ahora')+(Number.isFinite(km)?' · '+km.toFixed(1)+' km en línea recta':'');heading.append(detail);}
    row.append(heading,card);card.append(title,body);
+   if(!isDriver&&terminal){
+    const record={id:item.id,date:createdAt(ride),origin:addresses[0]||null,destination:addresses[1]||null,amount:amount||'Precio pendiente',state:ride.state};
+    const saveButton=button(card,savedTrips.some(saved=>saved.id===item.id)?'Guardado':'Guardar',()=>{savedTrips=savePersonalTrip(savedTrips,record);persistHistory();renderSavedTrips();historyStatus.textContent='Viaje guardado en este dispositivo.';saveButton.textContent='Guardado';});
+    saveButton.className='save-action';
+    const deleteButton=button(card,'Borrar',()=>{if(!confirm('¿Borrar este viaje de tu historial personal? No se eliminará de la central, del conductor ni de los cobros.'))return;const next=hidePersonalTrip([...hiddenHistory],savedTrips,item.id);hiddenHistory.clear();for(const id of next.hidden)hiddenHistory.add(id);savedTrips=next.saved;persistHistory();renderSavedTrips();historyStatus.textContent='Viaje ocultado únicamente en este dispositivo.';showRides(snapshot);});
+    deleteButton.className='danger-action';
+   }
    if(isDriver && ride.phone && referencePhone(ride.phone)){
     const call=document.createElement('a');call.href='tel:'+ride.phone;call.textContent='Llamar al pasajero · '+ride.phone;card.append(call);
    }
@@ -442,9 +481,11 @@ onBoard:async()=>{
     button(card,'Informar demora +5 min',()=>updateDoc(item.ref,{delayMinutes:Math.min(120,(ride.delayMinutes||0)+5)}));
     if(ride.delayMinutes)button(card,'Quitar demora',()=>updateDoc(item.ref,{delayMinutes:0}));
    }
-   if(terminal){archived++;archive.append(row);}else list.append(row);
+   if(terminal){archived++;if(isDriver)archive.append(row);else personalHistoryRoot.append(row);}else list.append(row);
   }
-  if(archived){archiveTitle.textContent='Viajes cerrados ('+archived+')';list.append(archive);}
+  if(isDriver&&archived){archiveTitle.textContent='Viajes cerrados ('+archived+')';list.append(archive);}
+  if(!isDriver&&!list.children.length)list.textContent='No tenés reservas pendientes ni viajes activos.';
+  if(personalHistoryRoot&&!personalHistoryRoot.children.length)personalHistoryRoot.textContent='No hay viajes anteriores visibles en este dispositivo.';
   if (sharing && !sorted.some(item => item.id === sharing && steps[item.data().state])) stopGPS();
  }
  function setupShiftTools(){
@@ -484,6 +525,7 @@ if(/recaud|turno|cobrad/i.test(transcript)){
   button(root,'Cerrar turno y exportar',async()=>{if(serviceTrip||taxiMode==='Ocupado')return say('Terminá el viaje activo antes de cerrar el turno.');if(!window.confirm('¿Cerrar turno y quedar fuera de servicio?'))return;if(!await exportShift())return;await runTransaction(db,async tx=>{const current=(await tx.get(service)).data();if(current?.trip||current?.mode==='Ocupado')throw Error();tx.set(service,{mode:'Fuera de servicio',trip:null});});store('shiftStart',null);render();});
  }
  function connect(user) {
+  if(!isDriver)loadPersonalHistory(user);
   const tokenRef = doc(db,'devices',user.uid);
   const registerAlerts = async (ask=false) => {
    try {
@@ -600,7 +642,12 @@ if(/recaud|turno|cobrad/i.test(transcript)){
       const ref=doc(rides,'guest_'+user.uid),batch=dbSDK.writeBatch(db);
       batch.set(ref,{...record,phone});batch.set(doc(db,'guestPhones',phone),{ride:ref.id});
       await batch.commit();
-     }else await setDoc(doc(rides),record);
+     }else{
+      await setDoc(doc(rides),record);
+      if(auth.currentUser?.uid===user.uid){
+       store('passengerProfile:'+user.uid,{name:el('passenger').value.trim(),phone});
+      }
+     }
      submitted = summary; el('review').hidden = true;
      say(record.payOnline?'Reserva recibida. Abrí el detalle en Mis reservas para continuar con Mercado Pago.':'Reserva recibida. Esperando respuesta del conductor.');
      el('feedback').scrollIntoView({block:'center'});
@@ -648,7 +695,23 @@ if(/recaud|turno|cobrad/i.test(transcript)){
    el('account').hidden = !user;
    el('guestContact').hidden=!user;
    el('guestPhone').required=Boolean(user?.isAnonymous);
-   el('guestPhone').oninput=()=>el('guestPhone').setCustomValidity('');
+   const phoneInput=el('guestPhone'),nameInput=el('passenger');
+   const uid=user?.uid||'';
+   if(phoneInput.dataset.profileUid!==uid){
+    const profile=user&&!user.isAnonymous?load('passengerProfile:'+uid)||{}:{};
+    phoneInput.value=profile.phone||'';
+    nameInput.value=profile.name||'';
+    phoneInput.dataset.profileUid=uid;
+    nameInput.dataset.profileUid=uid;
+    nameInput.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   const saveProfile=()=>{
+    if(!user||user.isAnonymous||auth.currentUser?.uid!==uid)return;
+    const raw=phoneInput.value.trim(),phone=raw?referencePhone(raw):null;
+    store('passengerProfile:'+uid,{name:nameInput.value.trim(),phone});
+   };
+   phoneInput.oninput=()=>{phoneInput.setCustomValidity('');saveProfile();};
+   nameInput.onchange=saveProfile;
    if(!user?.isAnonymous)el('guestPhone').setCustomValidity('');
    if (!user) return;
    el('passAuth').hidden = !user.isAnonymous;

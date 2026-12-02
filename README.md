@@ -18,6 +18,18 @@ El mapa usa teselas interactivas de OpenStreetMap con atribución. `routing.js` 
 
 Los cambios se muestran en tiempo real con la app abierta. Para avisos push en Android, crear una clave Web Push en Firebase Cloud Messaging y guardar su clave pública como vapidKey en settings/push. Cada usuario toca Activar avisos en el dispositivo que desea registrar. Se conserva un dispositivo receptor por cuenta. El historial anónimo del pasajero corresponde al navegador donde creó la reserva.
 
+### IA privada y opcional
+
+Los ayudantes de Gemini viven únicamente en `avisos`, fuera de los archivos publicados por Firebase Hosting. Configurar `GEMINI_API_KEY` como variable de entorno en la PC privada y ejecutar `npm run asistente -- "consulta"` o `npm run comando -- "orden"` dentro de esa carpeta. Puede elegirse otro modelo con `GEMINI_MODEL`.
+
+El intérprete solo devuelve una propuesta validada; nunca escribe en Firestore ni ejecuta viajes, gastos, reservas o cobros. Las órdenes que cambian datos indican `requiereConfirmacion: true`. No enviar nombres, teléfonos, direcciones ni otros datos de pasajeros a Gemini.
+
+## Historial personal y QR
+
+El historial cerrado del pasajero aparece una sola vez al final de `pasajeros.html`. Guardar u ocultar un viaje modifica únicamente el almacenamiento local de esa cuenta y dispositivo; no borra documentos de Firestore ni registros del conductor o de cobros.
+
+El QR definitivo está en `materiales/TaxiApp_Canelones_QR.png` y `materiales/TaxiApp_Canelones_QR.svg`. Ambos apuntan a `https://taxiapp-canelones.web.app/pasajeros.html`; puede regenerarse con `python tools/generate_qr.py` después de instalar `qrcode` y `Pillow`.
+
 La carpeta avisos contiene el emisor privado de FCM. Debe ejecutarse una sola instancia en una PC de confianza con Node 20 o posterior, conexión a Internet y acceso mediante Application Default Credentials al proyecto de prueba (Firestore y envío FCM). Dentro de avisos, ejecutar npm ci y npm start. Mantener las credenciales fuera del repositorio y de la carpeta public. Si la PC está apagada, la app sigue sincronizando reservas abiertas y el emisor revisa el estado más reciente al reiniciar. Los avisos de pantalla bloqueada omiten nombres, direcciones y coordenadas.
 
 ## Prueba previa a la publicación
