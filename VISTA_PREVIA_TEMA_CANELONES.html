@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vista previa · TaxiApp Canelones</title>
+<link rel="stylesheet" href="./taxi-canelones-theme.css">
+<style>
+body{margin:0;font:16px/1.5 system-ui,sans-serif}
+header{padding:20px;display:flex;justify-content:space-between;gap:10px;align-items:center}
+header strong{font-size:24px}
+main{max-width:960px;margin:24px auto;padding:0 16px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+section{padding:22px;border-radius:16px}h1{font-size:25px;margin:0 0 12px}h2{font-size:20px}
+label{display:block;font-weight:600;margin-top:12px}
+input,select,button{font:inherit;padding:12px;border-radius:9px;box-sizing:border-box;width:100%;margin:6px 0}
+#map{height:225px;border-radius:12px;display:grid;place-items:center}
+.stripe{height:14px;background:linear-gradient(90deg,#fff 0 12%,#187a43 12% 88%,#fff 88%)}
+@media(max-width:680px){main{grid-template-columns:1fr}header{flex-wrap:wrap}}
+</style></head>
+<body><header><strong>🚕 Taxi<span style="color:#187a43">App</span> Canelones</strong><span>Blanco y franja verde</span></header>
+<div class="stripe" aria-hidden="true"></div><main>
+<section><h1>¿A dónde vamos?</h1><p>Solicitá tu taxi o reservá para más tarde.</p>
+<label for="origin">Punto de recogida</label><input id="origin" placeholder="Calle, número y localidad">
+<label for="destination">Destino</label><input id="destination" placeholder="¿A dónde vas?">
+<label for="when">¿Cuándo viajás?</label><select id="when"><option>Ahora</option><option>Reservar para más tarde</option></select>
+<button class="primary">Revisar pedido</button></section>
+<section><h2>Mapa del recorrido</h2><div id="map">Vista previa del área del mapa</div><p>Las rutas azul y verde conservarán sus colores originales.</p>
+<h2>Disponibilidad</h2><button>Taxi libre</button><button>Consultar reservas</button></section>
+</main></body></html>
