@@ -56,3 +56,27 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{
 #map{background:#e4ece5;border:2px solid var(--taxi-border);}
 .voice-assistant{background:var(--taxi-green);color:white;border-color:white;}
 /* No recolorear las rutas GPS: azul a recogida y verde a destino. */
+
+/* Franja verde continua alrededor de la pantalla, evocando el taxi blanco. */
+:root{--taxi-stripe-height:8px;}
+html{min-height:100%;background:var(--taxi-green);}
+body{
+  border-top:var(--taxi-stripe-height) solid var(--taxi-green);
+  border-bottom:var(--taxi-stripe-height) solid var(--taxi-green);
+  min-height:100vh;
+  min-height:100dvh;
+}
+body::after{
+  content:"";
+  position:fixed;
+  left:0;right:0;bottom:0;
+  height:var(--taxi-stripe-height);
+  background:var(--taxi-green);
+  pointer-events:none;
+  z-index:4000;
+}
+@media(max-width:740px){
+  :root{--taxi-stripe-height:6px;}
+  body{padding-bottom:env(safe-area-inset-bottom,0px);}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;}}
