@@ -4,7 +4,7 @@ import {closeForm,csv,shiftSummary,whatsappLink,locationMessage} from './shift.m
 import {hidePersonalTrip,removeSavedTrip,savePersonalTrip} from './passenger-history.mjs';
 const el = id => document.getElementById(id);
 const isDriver = Boolean(el('login'));
-const APP_VERSION='22';
+const APP_VERSION='23';
 const APP_CHANNEL=location.hostname.includes('--')?'PRUEBA':location.hostname==='taxiapp-canelones.web.app'?'LIVE':'LOCAL';
 const stateClass = state => ({Pendiente:'pending',Confirmado:'confirmed',Aceptado:'accepted','En camino':'moving','En puerta':'arrived','En curso':'running',Finalizado:'closed',Cancelado:'cancelled',Rechazado:'cancelled',Libre:'accepted',Ocupado:'cancelled','Fuera de servicio':'offline'}[state] || 'neutral');
 const paintState = (node,state) => { if(node) node.dataset.taxiState=stateClass(state); };
