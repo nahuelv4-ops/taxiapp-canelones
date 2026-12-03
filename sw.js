@@ -1,5 +1,5 @@
-const cacheName = 'taxiapp-shell-v22';
-const shell = ['./','./index.html','./pasajeros.html','./conductor.html','./manifest.webmanifest','./conductor.webmanifest','./icon192.png','./icon512.png','./live.js','./navigation.mjs','./schedule.mjs','./shift.mjs','./passenger-history.mjs','./routing.js','./trip.js','./rides.css'];
+const cacheName = 'taxiapp-shell-v23';
+const shell = ['./','./index.html','./pasajeros.html','./conductor.html','./manifest.webmanifest','./conductor.webmanifest','./icon192.png','./icon512.png','./live.js','./navigation.mjs','./schedule.mjs','./shift.mjs','./passenger-history.mjs','./routing.js','./trip.js','./rides.css','./taxi-canelones-theme.css'];
 self.addEventListener('install', event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(shell)).then(()=>self.skipWaiting())));
 self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('taxiapp-') && key !== cacheName).map(key => caches.delete(key)))).then(()=>clients.claim())));
 self.addEventListener('message', event => {if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();});
