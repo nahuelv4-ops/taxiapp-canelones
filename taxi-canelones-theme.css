@@ -80,3 +80,17 @@ body::after{
   body{padding-bottom:env(safe-area-inset-bottom,0px);}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;}}
+
+/* Ajustes específicos para elementos existentes de pasajeros y conductor. */
+#rides details,#rideHistory details,.saved-trip{
+  background:#fff;color:var(--taxi-ink);border-color:var(--taxi-border);
+}
+#rides summary small,.map-legend{color:var(--taxi-muted);}
+.app-version{background:var(--taxi-green-soft);color:var(--taxi-green-dark);border-color:var(--taxi-border);}
+.next-booking{background:#e6f4ea;color:#173b25;}
+.driver-nav,.settle-form{background:#fff;color:var(--taxi-ink);border-color:var(--taxi-border);}
+.driver-nav p,.settle-form p{color:var(--taxi-muted);}
+.driver-nav .nav-toolbar button{min-height:44px;}
+/* Preservar estados de alerta y rutas GPS; no tocar polilíneas ni colores de marcadores. */
+#emergencyLink,.danger-action{background:#b91c1c!important;color:white!important;}
+#reserve:not(:disabled),.save-action,.install-action{background:var(--taxi-green)!important;color:white!important;}
