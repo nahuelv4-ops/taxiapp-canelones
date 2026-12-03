@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { prepareDriverApplication, prepareVehicle, canProposeAssignment, canManageAssignedRide } from './fleet-model.mjs';
+
+const application = prepareDriverApplication({ uid: 'driverA', displayName: '  Taxi A  ' });
+assert.equal(application.status, 'pending');
+assert.equal(application.displayName, 'Taxi A');
+assert.equal(application.approvedBy, null);
+assert.throws(() => prepareDriverApplication({ uid: '', displayName: 'Taxi' }));
+assert.throws(() => prepareDriverApplication({ uid: 'x', displayName: '' }));
+const vehicle = prepareVehicle({ vehicleId: 'v1', driverUid: 'driverA', plate: 'abc123' });
+assert.equal(vehicle.plate, 'ABC123');
+assert.equal(vehicle.verified, false);
+assert.throws(() => prepareVehicle({ vehicleId: 'v1', driverUid: 'driverA', plate: 'abc', category: 'invalid' }));
+const driver = { uid: 'driverA', status: 'approved', vehicleId: 'v1' };
+const verifiedVehicle = { ...vehicle, verified: true };
+const presence = { mode: 'Libre', activeRideId: null };
+const ride = { state: 'Pendiente', assignedDriverUid: null };
+const valid = { driver, vehicle: verifiedVehicle, presence, ride };
+assert.equal(canProposeAssignment(valid), true);
+assert.equal(canProposeAssignment({ ...valid, driver: { ...driver, status: 'suspended' } }), false);
+assert.equal(canProposeAssignment({ ...valid, presence: { ...presence, activeRideId: 'ride1' } }), false);
+assert.equal(canProposeAssignment({ ...valid, ride: { ...ride, assignedDriverUid: 'driverB' } }), false);
+assert.equal(canProposeAssignment({ ...valid, vehicle: { ...verifiedVehicle, verified: false } }), false);
+assert.equal(canManageAssignedRide({ driver, ride: { assignedDriverUid: 'driverA' } }), true);
+assert.equal(canManageAssignedRide({ driver, ride: { assignedDriverUid: 'driverB' } }), false);
+console.log('fleet-model: 13 verificaciones completadas');
