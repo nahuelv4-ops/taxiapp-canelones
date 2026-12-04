@@ -1,0 +1,96 @@
+/* TaxiApp Canelones — identidad visual blanco + franja verde.
+   Propuesta independiente: NO se carga en LIVE hasta integrar y probar. */
+:root{
+  color-scheme:light;
+  --taxi-white:#fff;
+  --taxi-green:#187a43;
+  --taxi-green-dark:#105a31;
+  --taxi-green-soft:#e7f4eb;
+  --taxi-ink:#172a20;
+  --taxi-muted:#53665b;
+  --taxi-background:#f1f6f2;
+  --taxi-border:#cbded0;
+  --taxi-focus:#146b3b;
+  --gold:#187a43;
+  --edge:#cbded0;
+}
+body{
+  background:var(--taxi-background);
+  color:var(--taxi-ink);
+  border-top:9px solid var(--taxi-green);
+  min-height:100vh;
+}
+header{
+  background:var(--taxi-white);
+  border-bottom:5px solid var(--taxi-green);
+}
+header b em{color:var(--taxi-green);}
+section,aside,details.box,article{
+  background:var(--taxi-white);
+  color:var(--taxi-ink);
+  border:1px solid var(--taxi-border);
+  box-shadow:0 2px 10px #123b2110;
+}
+p,small{color:var(--taxi-muted);}
+a,output{color:var(--taxi-green-dark);}
+input,select,textarea{
+  background:#fff;
+  color:var(--taxi-ink);
+  border:1px solid #9fb6a6;
+}
+button,.action{
+  background:var(--taxi-green-soft);
+  color:var(--taxi-green-dark);
+  border:1px solid var(--taxi-border);
+}
+button.primary,.primary,#reserve:not(:disabled){
+  background:var(--taxi-green);
+  color:white;
+  border-color:var(--taxi-green);
+}
+button:disabled{opacity:.58;cursor:not-allowed;}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{
+  outline:3px solid var(--taxi-focus);
+  outline-offset:2px;
+}
+#map{background:#e4ece5;border:2px solid var(--taxi-border);}
+.voice-assistant{background:var(--taxi-green);color:white;border-color:white;}
+/* No recolorear las rutas GPS: azul a recogida y verde a destino. */
+
+/* Franja verde continua alrededor de la pantalla, evocando el taxi blanco. */
+:root{--taxi-stripe-height:8px;}
+html{min-height:100%;background:var(--taxi-green);}
+body{
+  border-top:var(--taxi-stripe-height) solid var(--taxi-green);
+  border-bottom:var(--taxi-stripe-height) solid var(--taxi-green);
+  min-height:100vh;
+  min-height:100dvh;
+}
+body::after{
+  content:"";
+  position:fixed;
+  left:0;right:0;bottom:0;
+  height:var(--taxi-stripe-height);
+  background:var(--taxi-green);
+  pointer-events:none;
+  z-index:4000;
+}
+@media(max-width:740px){
+  :root{--taxi-stripe-height:6px;}
+  body{padding-bottom:env(safe-area-inset-bottom,0px);}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;}}
+
+/* Ajustes específicos para elementos existentes de pasajeros y conductor. */
+#rides details,#rideHistory details,.saved-trip{
+  background:#fff;color:var(--taxi-ink);border-color:var(--taxi-border);
+}
+#rides summary small,.map-legend{color:var(--taxi-muted);}
+.app-version{background:var(--taxi-green-soft);color:var(--taxi-green-dark);border-color:var(--taxi-border);}
+.next-booking{background:#e6f4ea;color:#173b25;}
+.driver-nav,.settle-form{background:#fff;color:var(--taxi-ink);border-color:var(--taxi-border);}
+.driver-nav p,.settle-form p{color:var(--taxi-muted);}
+.driver-nav .nav-toolbar button{min-height:44px;}
+/* Preservar estados de alerta y rutas GPS; no tocar polilíneas ni colores de marcadores. */
+#emergencyLink,.danger-action{background:#b91c1c!important;color:white!important;}
+#reserve:not(:disabled),.save-action,.install-action{background:var(--taxi-green)!important;color:white!important;}

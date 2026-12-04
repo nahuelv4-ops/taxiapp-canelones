@@ -2,22 +2,31 @@
 <html lang="es-UY"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="taxi-whatsapp" content="59894801902"><title>TaxiApp · Canelones</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>
 :root{color-scheme:dark;--gold:#ffd34c;--edge:#3b4145}*{box-sizing:border-box}body{margin:0;background:#14191b;color:#f6f4ec;font:16px/1.5 Inter,system-ui,sans-serif}header,main{max-width:1100px;margin:auto;padding:18px}header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--edge)}header b{font-size:23px}b em{color:var(--gold);font-style:normal}small,p{color:#bdc5c7}main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}section,aside,details.box{background:#202629;border:1px solid var(--edge);border-radius:16px;padding:20px;margin-bottom:14px}h1,h2,p{margin:0 0 12px}h1{font-size:28px}h2{font-size:20px}label{display:block;margin:11px 0 4px;font-weight:600}input,select,button,.action{font:inherit;border-radius:8px;padding:10px;border:1px solid #596164}input,select{width:100%;background:#161c1e;color:white}button,.action{background:#343d40;color:white;cursor:pointer}.primary{background:var(--gold);color:#181b1d;font-weight:bold;width:100%;margin-top:14px}.row{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}.row>*{flex:1 1 auto}summary{cursor:pointer;font-weight:650}#map{height:340px;border-radius:9px;background:#30393c;isolation:isolate}a{color:var(--gold)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}output{display:block;color:var(--gold);font-weight:650}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--gold)}[hidden]{display:none!important}@media(max-width:740px){main{display:flex;flex-direction:column;gap:0}section,aside,details.box{padding:16px}#map{height:270px}}
-</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#202629"></head><body><header><b>Taxi<em>App</em></b><span>Ciudad de Canelones · UY</span></header><main><div>
+</style><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#187a43"><script src="./routing.js"></script><script src="./trip.js"></script><link rel="stylesheet" href="./rides.css"><link rel="stylesheet" href="./taxi-canelones-theme.css"></head><body><header><b>Taxi<em>App</em></b><span>Ciudad de Canelones · UY</span></header><main><div>
 <section><h1>¿A dónde vamos?</h1><p id="liveStatus">Disponibilidad: consultar al conductor por WhatsApp.</p><form id="order">
-<label for="origin">Punto de recogida</label><input id="origin" maxlength="200" required placeholder="Calle, número y localidad"><div class="row"><button type="button" id="gps">Usar mi ubicación</button><button type="button" id="pinOrigin">Marcar origen</button></div>
-<label for="dest">Destino</label><input id="dest" required list="places" maxlength="200" placeholder="Dirección o lugar"><datalist id="places"><option>Plaza 18 de Julio, Canelones</option><option>Hospital de Canelones</option><option>COMECA, Canelones</option><option>Juanicó</option><option>Santa Lucía</option></datalist><div class="row"><button type="button" id="pinDest">Marcar destino</button><button type="button" id="swap">Invertir recorrido</button></div>
-<label for="when">¿Cuándo viajás?</label><select id="when"><option>Ahora</option><option>Reservar</option></select>
+<small>Buscamos las direcciones que escribís con Photon (OpenStreetMap). Elegí la coincidencia correcta o marcá el punto en el mapa.</small><label for="origin">Punto de recogida</label><input id="origin" maxlength="200" required placeholder="Calle, número y localidad"><div class="row"><div id="originChoices"></div><button type="button" id="gps">Usar mi ubicación</button><button type="button" id="pinOrigin">Marcar origen</button></div>
+<label for="dest">Destino</label><input id="dest" required list="places" maxlength="200" placeholder="Dirección o lugar"><datalist id="places"><option>Plaza 18 de Julio, Canelones</option><option>Hospital de Canelones</option><option>COMECA, Canelones</option><option>Juanicó</option><option>Santa Lucía</option></datalist><div class="row"><div id="destChoices"></div><button type="button" id="pinDest">Marcar destino</button><button type="button" id="swap">Invertir recorrido</button></div>
+<details class="box"><summary>Favoritos Casa y Trabajo</summary><p>Se guardan únicamente en este dispositivo.</p><div class="row"><button type="button" id="saveHome">Guardar recogida como Casa</button><button type="button" id="homeOrigin">Casa como recogida</button><button type="button" id="homeDest">Casa como destino</button></div><div class="row"><button type="button" id="saveWork">Guardar recogida como Trabajo</button><button type="button" id="workOrigin">Trabajo como recogida</button><button type="button" id="workDest">Trabajo como destino</button></div><p id="favoriteStatus" role="status"></p></details>
+<label for="when">¿Cuándo viajás?</label><select id="when"><option>Ahora</option><option>Próximo turno</option><option>Reservar</option></select>
 <div hidden id="dateBox"><label for="date">Fecha y hora de Uruguay</label><input id="date" type="datetime-local"></div>
 <label for="passenger">Tu nombre</label><input id="passenger" autocomplete="given-name" maxlength="70" required>
-<label for="reference">Referencia o teléfono alternativo (opcional)</label><input id="reference" maxlength="150" placeholder="Ej. portón verde sobre la esquina">
-<label for="payment">Forma de pago preferida</label><select id="payment"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta / POS</option></select>
+<div id="guestContact" hidden><label for="guestPhone">Teléfono de contacto (WhatsApp)</label><input id="guestPhone" type="tel" autocomplete="tel" maxlength="24" placeholder="Ej. 099 123 456"><small>El teléfono permite coordinar tu recogida. Obligatorio para invitados, opcional si tenés cuenta.</small></div><label for="reference">Referencia o teléfono alternativo (opcional)</label><input id="reference" maxlength="150" placeholder="Ej. portón verde sobre la esquina">
+<label for="payment">Forma de pago preferida</label><select id="payment"><option>Efectivo</option><option>Transferencia</option><option id="ocaOption" value="OCA Blue" hidden>Transferencia a OCA Blue · pesos uruguayos</option><option id="handyOption" value="Handy Tap" hidden>Handy Tap · Visa/Mastercard sin contacto (NFC)</option><option>Tarjeta / POS</option><option value="Mercado Pago" id="mpOption" hidden>Mercado Pago · pagar al confirmar el conductor</option></select><p id="payNote"></p><small>POS: Visa o Mastercard con chip, según terminal habilitada. Handy Tap: tarjetas o celulares compatibles sin contacto (NFC).</small>
 <label for="vehicle">Preferencia de vehículo</label><select id="vehicle"><option>Estándar</option><option>Vehículo amplio, consultar disponibilidad</option><option>Viajo con mascota, consultar disponibilidad</option></select>
+<section aria-labelledby="priceLabel"><h2 id="priceLabel">Precio estimado</h2><output id="estimate" aria-live="polite"></output>
+<details id="distanceBox"><summary>Ingresar distancia por calles</summary><label for="km">Distancia del viaje (km)</label><input id="km" inputmode="decimal" type="text" placeholder="Ej. 5,2"><small>Usá esta opción si conocés el recorrido. La ruta del mapa tiene prioridad.</small></details></section>
 <button class="primary" id="prepare">Revisar pedido</button></form></section>
-<section id="review" hidden><h2>Revisá tu pedido</h2><pre id="message"></pre><p>En WhatsApp tocá Enviar. El conductor te confirma la disponibilidad por el chat.</p><a id="send" class="action" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a><p id="unconfigured" hidden>Falta configurar el WhatsApp del taxi.</p></section>
-</div><div><aside><h2>Mapa del recorrido</h2><label for="mode">Al tocar el mapa, marcar</label><select id="mode"><option value="origin">Recogida</option><option value="dest">Destino</option></select><div id="map" style="margin-top:10px">Cargando mapa…</div><p id="notice" role="status"></p>
-<label for="tariff">Franja tarifaria</label><select id="tariff"><option value="auto">Automática · hora de Uruguay</option><option value="day">Diurna</option><option value="night">Nocturna, domingo o feriado</option></select><small>Para feriados, seleccioná la franja manualmente.</small><output id="estimate"></output><small>Estimación para taxi común según recorrido en auto, sin espera ni extras. El importe final surge del taxímetro. Aeropuerto de Carrasco tiene otra tarifa.</small><br><a href="https://www.impo.com.uy/bases/resoluciones/111-2026/1" target="_blank" rel="noopener">Ver tarifas máximas de referencia</a></aside>
-<details class="box"><summary>Mis recorridos</summary><p>Guardados en este dispositivo al abrir WhatsApp.</p><div id="history"></div><button id="clear">Borrar recorridos guardados</button></details>
+<section id="review" hidden><h2>Revisá tu pedido</h2><pre id="message"></pre><p>Al confirmar, la central recibe los datos de este pedido. También podés solicitarlo por WhatsApp.</p><p id="priceHelp" hidden>Para confirmar con precio, elegí los puntos del recorrido o ingresá la distancia. También podés consultar por WhatsApp.</p><button type="button" id="fixPrice" onclick="document.getElementById('distanceBox').open=true;document.getElementById('priceLabel').scrollIntoView();document.getElementById('km').focus()">Revisar distancia y precio</button><button id="reserve" disabled>Confirmar reserva en la central</button> <a id="send" class="action" target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a><p id="unconfigured" hidden>Falta configurar el WhatsApp del taxi.</p></section>
+</div><div><aside><h2>Mapa del recorrido</h2><label for="mode">Al tocar el mapa, marcar</label><select id="mode"><option value="origin">Recogida</option><option value="dest">Destino</option></select><div id="map" style="margin-top:10px">Cargando mapa…</div><p class="map-legend"><span class="marker-sample marker-origin">R</span> Recogida <span class="marker-sample marker-dest">D</span> Destino</p><p id="notice" role="status"></p>
+<label for="tariff">Franja tarifaria</label><select id="tariff"><option value="auto">Automática · hora de Uruguay</option><option value="day">Diurna</option><option value="night">Nocturna, domingo o feriado</option></select><small>Para feriados, seleccioná la franja manualmente.</small><small>Estimación para taxi común según recorrido en auto, sin espera ni extras. El importe final surge del taxímetro. Aeropuerto de Carrasco tiene otra tarifa.</small><br><a href="https://www.impo.com.uy/bases/resoluciones/111-2026/1" target="_blank" rel="noopener">Ver tarifas máximas de referencia</a></aside>
+<section id="account" hidden><h2>Mi cuenta</h2><p id="identity"></p>
+<form id="passAuth"><label for="passMail">Correo electrónico</label><input id="passMail" type="email" autocomplete="email" required>
+<label for="passKey">Contraseña</label><input id="passKey" type="password" autocomplete="current-password" required minlength="6">
+<div class="row"><button value="register">Crear mi cuenta</button><button value="login">Ingresar a mi cuenta</button></div>
+<small>Crear una cuenta conserva tus reservas de invitado. Al ingresar a una cuenta existente se muestra el historial de esa cuenta.</small></form>
+<button id="passExit" hidden>Cerrar sesión</button><p id="accountNote" role="status"></p></section><section><h2>Reservas pendientes y viajes activos</h2><p id="feedback" role="status"></p><button id="alerts">Activar avisos</button><div id="rides" aria-live="polite"></div></section>
 <details class="box" id="settings"><summary>Configuración del taxi</summary><label for="number">WhatsApp receptor</label><input type="tel" id="number" placeholder="09X XXX XXX"><p>Guardá una copia con tu número incluido para compartirla o publicarla. Cada cambio requiere compartir la nueva copia.</p><button id="export">Descargar app configurada</button><p role="status" id="configStatus"></p></details>
+<details class="box" id="tripHistory"><summary>Historial de viajes</summary><p>Se conserva en este dispositivo. Borrar acá no elimina reservas de la central, datos del conductor ni cobros.</p><h2>Viajes guardados</h2><div id="savedTrips"></div><h2>Viajes anteriores</h2><div id="rideHistory" aria-live="polite"></div><p id="personalHistoryStatus" role="status"></p></details>
 </div></main>
 <script>
 'use strict';
@@ -26,16 +35,13 @@ const $=id=>document.getElementById(id);
 const receiver=document.querySelector('meta[name="taxi-whatsapp"]').content;
 const points={origin:null,dest:null},markers={};
 let map,line,route,request,revision=0,gpsRevision=0;
-const historyKey='taxiapp_whatsapp_routes_v1';
-function getRoutes(){try{const data=JSON.parse(localStorage.getItem(historyKey));return Array.isArray(data)?data:[]}catch{return []}}
-function historyList(){
- const list=$('history');list.replaceChildren();
- for(const item of getRoutes()){if(!item||typeof item.origin!=='string'||typeof item.dest!=='string')continue;
- const b=document.createElement('button');b.textContent=item.origin+' → '+item.dest;b.onclick=()=>{++gpsRevision;for(const k of ['origin','dest']){$(k).value=item[k];points[k]=null}refresh();$('origin').focus()};list.append(b)}
- if(!list.children.length)list.textContent='Todavía no hay recorridos.';
-}
+const favoriteKey='taxiapp_favorites_v1';
+function getFavorites(){try{return JSON.parse(localStorage.getItem(favoriteKey))||{}}catch{return {}}}
+function renderFavorites(){const saved=getFavorites();for(const [name,prefix] of [['Casa','home'],['Trabajo','work']])for(const suffix of ['Origin','Dest'])$(prefix+suffix).disabled=!saved[name]}
+function saveFavorite(name){const value=$('origin').value.trim();if(!value){$('favoriteStatus').textContent='Completá primero la recogida.';return}const saved=getFavorites();saved[name]={label:value,point:points.origin};localStorage.setItem(favoriteKey,JSON.stringify(saved));$('favoriteStatus').textContent=name+' guardado en este dispositivo.';renderFavorites()}
+function useFavorite(name,k){const item=getFavorites()[name];if(!item)return;$('km').value='';if(k==='origin')++gpsRevision;clearSuggestions(k);$(k).value=item.label;points[k]=Array.isArray(item.point)&&item.point.length===2?item.point:null;refresh();$('favoriteStatus').textContent=name+' aplicado como '+(k==='origin'?'recogida.':'destino.')}
 function hideReview(){$('review').hidden=true;$('send').removeAttribute('href')}
-function setPoint(k,lat,lng){if(k==='origin')++gpsRevision;points[k]=[lat,lng];$(k).value=(k==='origin'?'Recogida':'Destino')+' en mapa ('+lat.toFixed(5)+', '+lng.toFixed(5)+')';refresh()}
+function setPoint(k,lat,lng){clearSuggestions(k);$('km').value='';if(k==='origin')++gpsRevision;points[k]=[lat,lng];$(k).value=(k==='origin'?'Recogida':'Destino')+' en mapa ('+lat.toFixed(5)+', '+lng.toFixed(5)+')';refresh()}
 function tariff(){
  if($('tariff').value!=='auto')return $('tariff').value;
  const time=$('when').value==='Reservar'?new Date($('date').value+'-03:00'):new Date();
@@ -44,23 +50,27 @@ function tariff(){
  const hour=+parts.find(p=>p.type==='hour').value;
  return hour<6||hour>=22||parts.some(p=>p.value==='Sun')?'night':'day';
 }
+function estimatedMeters(){
+ const raw=$('km').value.trim().replace(',','.');
+ return route?.distance ?? (/^\d+(?:\.\d+)?$/.test(raw)?Number(raw)*1000:0);
+}
 function quote(){
  const origin=points.origin;
- if(/aeropuerto|carrasco internacional/i.test($('origin').value)||(origin&&Math.abs(origin[0]+34.839)<0.015&&Math.abs(origin[1]+56.031)<0.02))return 'Origen aeroportuario: consultar tarifa con el conductor.';
- const rate=tariff();if(!route||!rate)return 'Importe a confirmar con el conductor.';
- const units=Math.ceil(Math.max(0,route.distance-700)/140);
- const pesos=(8111+1167*units)*(rate==='night'?1.2:1)/100;
- return (route.distance/1000).toLocaleString('es-UY',{maximumFractionDigits:1})+' km · '+Math.max(1,Math.round(route.duration/60))+' min · $U '+pesos.toLocaleString('es-UY',{maximumFractionDigits:2})+' estimados ('+(rate==='night'?'con recargo máximo del 20 %':'diurna')+').';
+ if(airportPickup($('origin').value,origin))return 'Origen aeroportuario: consultar tarifa con el conductor.';
+ const rate=tariff();
+ const meters=estimatedMeters();
+ if(!rate)return 'Elegí la fecha y hora para calcular el precio.';
+ if(!Number.isFinite(meters)||meters<=0)return 'Elegí origen y destino en el mapa o en las sugerencias, o ingresá los kilómetros.';
+ return fareText(tripFare(meters,rate))+' estimados · '+(meters/1000).toLocaleString('es-UY',{maximumFractionDigits:2})+' km'+(route?' · '+Math.max(1,Math.round(route.duration/60))+' min':' ingresados')+' · '+(rate==='night'?'nocturna / recargo del 20 %':'diurna');
 }
 async function refresh(){
  const version=++revision;request?.abort();route=null;hideReview();$('estimate').textContent=quote();
  if(line){line.remove();line=null}
- for(const k of Object.keys(points)){markers[k]?.remove();delete markers[k];if(map&&points[k]){const m=L.marker(points[k],{draggable:true}).addTo(map).bindTooltip(k==='origin'?'Recogida':'Destino');markers[k]=m;m.on('dragend',()=>{const p=m.getLatLng();setPoint(k,p.lat,p.lng)})}}
+ for(const k of Object.keys(points)){markers[k]?.remove();delete markers[k];if(map&&points[k]){const origin=k==='origin',icon=L.divIcon({className:'taxi-map-marker '+(origin?'marker-origin':'marker-dest'),html:origin?'R':'D',iconSize:[36,36],iconAnchor:[18,18]});const m=L.marker(points[k],{draggable:true,icon}).addTo(map).bindTooltip(origin?'Recogida · azul':'Destino · verde');markers[k]=m;m.on('dragend',()=>{const p=m.getLatLng();setPoint(k,p.lat,p.lng)})}}
  if(!points.origin||!points.dest){$('notice').textContent=map?'Marcá ambos puntos para estimar el recorrido. También podés pedir el viaje escribiendo las direcciones.':'Podés pedir el viaje escribiendo las direcciones.';return}
- const coords=[points.origin,points.dest].map(p=>[p[1],p[0]].join(',')).join(';');
  request=new AbortController();const controller=request, timer=setTimeout(()=>controller.abort(),9000);
  $('notice').textContent='Calculando recorrido por calles…';
- try{const res=await fetch('https://router.project-osrm.org/route/v1/driving/'+coords+'?overview=full&geometries=geojson',{signal:controller.signal});if(!res.ok)throw Error();
+ try{const res=await window.TaxiRouting.fetch([points.origin,points.dest],undefined,{signal:controller.signal});if(!res.ok)throw Error();
  const data=await res.json();if(version!==revision)return;
  const r=data.routes?.[0];if(!r||!Number.isFinite(r.distance)||!Number.isFinite(r.duration))throw Error();
  if(map){line=L.geoJSON(r.geometry,{style:{color:'#c58c00',weight:5}}).addTo(map);map.fitBounds(line.getBounds(),{padding:[25,25],maxZoom:16})}
@@ -68,28 +78,75 @@ async function refresh(){
  }catch{if(version===revision)$('notice').textContent='No se pudo calcular el recorrido. Podés consultar el importe por WhatsApp.'}
  finally{clearTimeout(timer);if(version===revision){$('estimate').textContent=quote();hideReview()}}
 }
-for(const k of Object.keys(points))$(k).oninput=()=>{if(k==='origin')++gpsRevision;points[k]=null;refresh()};
-$('swap').onclick=()=>{++gpsRevision;[points.origin,points.dest]=[points.dest,points.origin];[$('origin').value,$('dest').value]=[$('dest').value,$('origin').value];refresh()};
+const lookupVersion={origin:0,dest:0};
+function clearSuggestions(k){
+ ++lookupVersion[k];$(k+'Choices').replaceChildren();
+}
+function featureAddress(f){
+ const p=f?.properties,coords=f?.geometry?.coordinates;
+ if(p?.countrycode?.toUpperCase()!=='UY'||!Array.isArray(coords)||!coords.every(Number.isFinite))return null;
+ const label=[p.name,[p.street,p.housenumber].filter(Boolean).join(' '),p.city||p.district,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ');
+ return label?{label,point:[coords[1],coords[0]]}:null;
+}
+async function findAddresses(address,limit=6){
+ const url=new URL('https://photon.komoot.io/api/');
+ url.search=new URLSearchParams({q:address,lat:'-34.5252',lon:'-56.2806',limit:String(limit),bbox:'-58.44,-35.06,-53.05,-30.08'});
+ const res=await fetch(url,{signal:AbortSignal.timeout(9000)});if(!res.ok)throw Error();
+ return (await res.json()).features?.map(featureAddress).filter(Boolean)||[];
+}
+async function resolvePoint(k){
+ if(points[k])return true;const address=$(k).value.trim();if(address.length<3)return false;
+ try{const item=(await findAddresses(address,1))[0];if(!item)return false;if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=item.point;$(k).value=item.label;$('km').value='';return true}catch{return false}
+}
+async function suggest(k){
+ const address=$(k).value.trim();
+ if(address.length<3 || points[k])return;
+ const version=++lookupVersion[k], box=$(k+'Choices');
+ box.textContent='Buscando dirección…';
+ try{
+  const items=await findAddresses(address);
+  if(version!==lookupVersion[k]||points[k]||$(k).value.trim()!==address)return;
+  box.replaceChildren();
+  for(const item of items){
+   const b=document.createElement('button');b.type='button';b.textContent=item.label;
+   b.onclick=()=>{if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=item.point;$(k).value=item.label;$('km').value='';refresh();};
+   box.append(b);
+  }
+  if(!box.children.length)box.textContent='Sin coincidencias. Marcá el punto en el mapa o ingresá los kilómetros.';
+ }catch{if(version===lookupVersion[k])box.textContent='Búsqueda no disponible. Usá el mapa o ingresá los kilómetros.';}
+}
+for(const k of Object.keys(points)){
+ $(k).oninput=()=>{if(k==='origin')++gpsRevision;clearSuggestions(k);points[k]=null;$('km').value='';refresh();};
+ let searchTimer;$(k).addEventListener('input',()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>suggest(k),1000);});$(k).onchange=()=>{clearTimeout(searchTimer);suggest(k);};
+}
+$('km').oninput=()=>{$('estimate').textContent=quote();hideReview();};
+$('swap').onclick=()=>{clearSuggestions('origin');clearSuggestions('dest');++gpsRevision;[points.origin,points.dest]=[points.dest,points.origin];[$('origin').value,$('dest').value]=[$('dest').value,$('origin').value];refresh()};
 function choose(k){$('mode').value=k;$('map').scrollIntoView({block:'center'});$('notice').textContent=map?'Tocá el punto en el mapa.':'Mapa no disponible. Escribí la dirección.'}
 $('pinOrigin').onclick=()=>choose('origin');$('pinDest').onclick=()=>choose('dest');
+$('saveHome').onclick=()=>saveFavorite('Casa');$('saveWork').onclick=()=>saveFavorite('Trabajo');$('homeOrigin').onclick=()=>useFavorite('Casa','origin');$('homeDest').onclick=()=>useFavorite('Casa','dest');$('workOrigin').onclick=()=>useFavorite('Trabajo','origin');$('workDest').onclick=()=>useFavorite('Trabajo','dest');renderFavorites();
 $('gps').onclick=()=>{const id=++gpsRevision;const fail=()=>{if(id===gpsRevision)$('notice').textContent='GPS no disponible. Escribí la dirección o marcala en el mapa.'};
  if(!navigator.geolocation)return fail();$('notice').textContent='Obteniendo ubicación…';
  navigator.geolocation.getCurrentPosition(p=>{if(id!==gpsRevision)return;setPoint('origin',p.coords.latitude,p.coords.longitude);map?.setView(points.origin,16)},fail,{timeout:9000,enableHighAccuracy:true})};
 function updateTime(){const scheduled=$('when').value==='Reservar';$('dateBox').hidden=!scheduled;$('date').required=scheduled;$('date').setCustomValidity('');$('estimate').textContent=quote();hideReview()}
 $('when').onchange=updateTime;$('date').oninput=updateTime;$('tariff').onchange=updateTime;$('order').addEventListener('input',hideReview);
-$('order').onsubmit=e=>{e.preventDefault();
+$('order').onsubmit=async e=>{e.preventDefault();
  for(const k of ['origin','dest','passenger'])if(!$(k).value.trim()){$(k).setCustomValidity('Completá este campo.');$(k).reportValidity();$(k).setCustomValidity('');return}
  const scheduled=$('when').value==='Reservar';
  if(scheduled&&!(new Date($('date').value+'-03:00')>new Date())){$('date').setCustomValidity('Elegí una hora futura en Uruguay.');$('date').reportValidity();return}
- const rows=[scheduled?'Reserva para '+$('date').value.replace('T',' ')+' (Uruguay)':'Taxi para ahora','Pasajero: '+$('passenger').value.trim()];
+ const prepare=$('prepare');prepare.disabled=true;prepare.textContent='Ubicando direcciones…';
+ const located=await Promise.all(['origin','dest'].map(resolvePoint));
+ if(!located.every(Boolean)){prepare.disabled=false;prepare.textContent='Revisar pedido';$('notice').textContent='No pudimos ubicar una dirección. Elegí una sugerencia o marcá el punto en el mapa.';return}
+ await refresh();prepare.disabled=false;prepare.textContent='Revisar pedido';
+ const rows=[scheduled?'Reserva para '+$('date').value.replace('T',' ')+' (Uruguay)':$('when').value==='Próximo turno'?'Taxi para el próximo turno':'Taxi para ahora','Pasajero: '+$('passenger').value.trim()];
  for(const k of Object.keys(points)){rows.push((k==='origin'?'Recogida: ':'Destino: ')+$(k).value.trim());if(points[k])rows.push('https://www.google.com/maps/search/?api=1&query='+points[k].join(','))}
  if($('reference').value.trim())rows.push('Referencia/contacto: '+$('reference').value.trim());
- rows.push('Pago preferido: '+$('payment').value,'Vehículo: '+$('vehicle').value,quote(),'¿Me confirmás disponibilidad y tiempo de llegada?');
+ rows.push('Pago preferido: '+$('payment').value,'Vehículo: '+$('vehicle').value, 'Precio estimado: '+(quote().startsWith('$U') ? quote() : 'a confirmar con el conductor.'),'¿Me confirmás disponibilidad y tiempo de llegada?');
+ const priced=!!tripFare(estimatedMeters(),tariff())&&!airportPickup($('origin').value,points.origin);
+ $('reserve').hidden=!priced&&!airportPickup($('origin').value,points.origin);
+ $('priceHelp').hidden=!$('reserve').hidden;
  const msg=rows.join('\n');$('message').textContent=msg;$('review').hidden=false;
  $('send').hidden=!receiver;$('unconfigured').hidden=!!receiver;if(receiver)$('send').href='https://wa.me/'+receiver+'?text='+encodeURIComponent(msg);
  $('review').scrollIntoView({block:'center'})};
-$('send').onclick=()=>{const item={origin:$('origin').value,dest:$('dest').value};try{localStorage.setItem(historyKey,JSON.stringify([item,...getRoutes().filter(r=>r&&(r.origin!==item.origin||r.dest!==item.dest))].slice(0,12)));historyList()}catch{}};
-$('clear').onclick=()=>{try{localStorage.removeItem(historyKey);historyList()}catch{}};
 $('settings').hidden=!!receiver&&location.protocol!=='file:';$('number').value=receiver;
 $('export').onclick=()=>{let n=$('number').value.replace(/[\s()+-]/g,'');if(/^09\d{7}$/.test(n))n='598'+n.slice(1);
  if(!/^5989\d{7}$/.test(n)){$('configStatus').textContent='Ingresá un celular uruguayo válido.';return}
@@ -99,8 +156,8 @@ $('export').onclick=()=>{let n=$('number').value.replace(/[\s()+-]/g,'');if(/^09
  $('configStatus').textContent='Abrí el index.html descargado para probar tu número.'};
 function initMap(){if(!window.L){$('map').textContent='Mapa no disponible.';return}
  $('map').textContent='';map=L.map('map').setView([-34.5252,-56.2806],14);
- L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Ruta <a href="https://routing.openstreetmap.de/about.html">FOSSGIS</a> · <a href="https://www.openstreetmap.org/fixthemap">Corregir mapa</a>'}).addTo(map);
  map.on('click',e=>{const k=$('mode').value;setPoint(k,e.latlng.lat,e.latlng.lng);$('mode').value=k==='origin'?'dest':'origin'});refresh()}
 let pristine;
-document.addEventListener("DOMContentLoaded",()=>{historyList();updateTime();refresh()});
-</script><script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" ></script><script>pristine=document.documentElement.cloneNode(true);document.addEventListener("DOMContentLoaded",initMap);</script><script>if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);</script></body></html>
+document.addEventListener("DOMContentLoaded",()=>{updateTime();refresh()});
+</script><script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" ></script><script>pristine=document.documentElement.cloneNode(true);document.addEventListener("DOMContentLoaded",initMap);</script><script type="module" src="./live.js"></script></body></html>

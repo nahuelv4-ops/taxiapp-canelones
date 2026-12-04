@@ -1,0 +1,49 @@
+#rides details{border:1px solid #526166;border-radius:10px;margin:.6rem 0;padding:.65rem;background:#20292d}
+#rides summary{cursor:pointer;padding:.3rem;line-height:1.5;overflow-wrap:anywhere}
+#rides .state{display:inline-block;border-radius:6px;padding:.1rem .5rem;margin-right:.4rem;font-weight:700;background:#dce3e6;color:#1d292e}
+#rides .pending{background:#ffe39b;color:#503600}
+#rides .confirmed{background:#cffafe;color:#164e63}
+#rides .accepted{background:#ade7c1;color:#104324}
+#rides .moving{background:#b8daff;color:#123e67}
+#rides .closed{background:#d4d7de;color:#30333b}
+#rides .cancelled{background:#ffd0cc;color:#701f20}
+#rides summary small{display:block;margin-left:1rem;color:#d6dfe2}
+#rides article{padding:.5rem;margin:0;border:0;background:transparent}
+#rides a{display:inline-block;margin:.25rem .4rem .25rem 0}
+
+/* Estados accesibles: texto visible y contraste alto */
+#rides .arrived,[data-taxi-state="arrived"]{background:#e9d5ff;color:#581c87}
+#rides .running,[data-taxi-state="running"]{background:#fed7aa;color:#7c2d12}
+#rides .closed,[data-taxi-state="closed"]{background:#bbf7d0;color:#14532d}
+[data-taxi-state="accepted"]{background:#bbf7d0;color:#14532d}
+[data-taxi-state="cancelled"]{background:#fecaca;color:#7f1d1d}
+[data-taxi-state="offline"]{background:#e2e8f0;color:#334155}
+[data-taxi-state="pending"]{background:#fef3c7;color:#78350f}
+[data-taxi-state="moving"]{background:#bfdbfe;color:#1e3a8a}
+#liveStatus[data-taxi-state],#feedback[data-taxi-state]:not([data-taxi-state="neutral"]){padding:.65rem;border-radius:8px;font-weight:700}
+#availability[data-taxi-state]{font-weight:700}
+
+.app-tools{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;align-items:center;padding:.6rem}.app-tools button{min-height:44px}.app-tools .install-action{background:#15803d;color:#fff;font-weight:700;border-color:#22c55e}.app-version{padding:.45rem .7rem;border:1px solid #64748b;border-radius:999px;background:#202629;color:#ffd34c}
+.taxi-map-marker,.marker-sample{display:inline-flex;align-items:center;justify-content:center;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 8px #0008;color:#fff;font-weight:900;box-sizing:border-box}.taxi-map-marker{font-size:18px}.marker-sample{width:28px;height:28px;margin:0 .25rem}.marker-origin{background:#2563eb}.marker-dest{background:#16a34a}.map-legend{display:flex;align-items:center;gap:.25rem;margin:.7rem 0;color:#f6f4ec}
+
+/* El mapa se conserva abierto al minimizar, sin bloquear las reservas. */
+.taxi-map-panel[open]{position:fixed;inset:auto 0 1rem auto;margin:0 auto;left:0;z-index:2000;box-sizing:border-box;box-shadow:0 8px 32px #0008}
+.taxi-map-panel.compact[open]{left:auto;right:.5rem;bottom:.5rem;width:min(90vw,300px)!important;max-height:38vh!important;padding:8px!important}
+.taxi-map-panel.compact [data-map]{height:130px!important;min-height:100px!important}
+.taxi-map-panel.compact [data-edit],.taxi-map-panel.compact h2,.taxi-map-panel.compact [data-label]{display:none}
+.taxi-map-panel button{min-height:44px}
+
+/* Navegación persistente: reducir dimensiones sin desmontar Leaflet. */
+.driver-nav{position:fixed;z-index:2200;bottom:8px;left:50%;transform:translateX(-50%);width:min(94vw,680px);max-height:92dvh;overflow:auto;box-sizing:border-box;background:#202629;color:#fff;border:1px solid #64748b;border-radius:12px;padding:12px;box-shadow:0 8px 30px #0009;margin:0}
+.driver-nav .nav-toolbar{display:flex;align-items:center;gap:4px;flex-wrap:wrap}.driver-nav button{min-height:44px;font-size:.9rem;margin:2px;padding:6px}
+.driver-nav [data-map]{height:44dvh;min-height:180px;border-radius:8px}.driver-nav [data-metrics]{font-size:.9rem;margin:.35rem 0}.driver-nav p{margin:.3rem 0}
+.driver-nav.compact{left:auto;right:6px;transform:none;width:min(94vw,400px);padding:6px;max-height:45dvh}.driver-nav.compact [data-map]{height:88px;min-height:88px}.driver-nav.compact [data-metrics]{font-size:.8rem}.driver-nav.compact [data-instruction]{font-weight:700}
+.next-booking{border:2px solid #16a34a;border-radius:10px;padding:10px;margin:8px 0;background:#24362d;color:white}
+
+.driver-nav.night-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.75) contrast(.95)}
+.settle-form{width:min(92vw,620px);max-height:90dvh;overflow:auto;box-sizing:border-box;background:#202629;color:white;border:1px solid #526166;border-radius:12px;padding:16px}.settle-form input:not([type=radio]):not([type=checkbox]),.settle-form select{width:95%}.settle-form [data-methods]{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:6px}.settle-form [data-methods] label{padding:10px;border:1px solid #64748b;border-radius:8px;min-height:44px;cursor:pointer}.settle-form [data-methods] label:has(input:checked){background:#166534}.settle-form button,#shiftTools button{min-height:44px}.settle-form [data-error]{color:#fecaca}#emergencyLink{background:#7f1d1d;color:#fff;font-size:.85rem}
+ 
+.taxi-map-panel.compact[open],.driver-nav.compact{position:static!important;inset:auto!important;transform:none!important;width:100%!important;max-height:none!important;margin:8px auto!important;} 
+#reserve:not(:disabled){background:#15803d!important;color:white!important;font-weight:700;}
+#tripHistory{margin-top:18px}#tripHistory>summary{font-size:1.15rem}.saved-trip{border:1px solid #526166;border-radius:10px;padding:.7rem;margin:.6rem 0;background:#182124}.save-action{background:#15803d!important;color:#fff!important;font-weight:700}.danger-action{background:#b91c1c!important;color:#fff!important;font-weight:700}#rideHistory details{border:1px solid #526166;border-radius:10px;margin:.6rem 0;padding:.65rem;background:#20292d}
+html,body{max-width:100%;overflow-x:hidden}header{flex-wrap:wrap;gap:.5rem}header,main,main>div,section,aside,details.box,.app-tools,.row{min-width:0}.app-tools>*{min-width:0;max-width:100%}.app-tools button,.row button{white-space:normal;overflow-wrap:anywhere}.row>*{min-width:0}

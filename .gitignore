@@ -1,0 +1,6 @@
+/public/
+/.firebase/
+
+*-debug.log
+node_modules/
+avisos/logs/
